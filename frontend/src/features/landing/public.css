@@ -46,7 +46,7 @@
 .cabinet-example-grid { display: grid; grid-template-columns: minmax(202px, .44fr) minmax(0, 1fr); gap: 10px; align-items: start; }
 .cabinet-example-panel { min-width: 0; padding: clamp(10px, 1.3vw, 16px); border: 1px solid var(--line); background: var(--background); font-size: 14px; }
 .cabinet-example-audio { max-width: 360px; }
-.cabinet-example-audio .audio-player { margin-block: 8px; }
+.cabinet-example-audio .audio-player { margin-block: 10px 8px; padding-block-end: 6px; }
 .cabinet-example-track { font-size: 12px; }
 .cabinet-example table { width: 100%; border-collapse: collapse; text-align: left; }
 .cabinet-example caption { padding-bottom: 8px; text-align: left; font-weight: 700; }
