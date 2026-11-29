@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import './videoResult.css';
 
@@ -24,22 +24,9 @@ export function VideoResult({ videoUrl, poster, trackName, clipTime, showDownloa
   const [fullscreen, setFullscreen] = useState(false);
   const [error, setError] = useState<'load' | 'play' | 'fullscreen'>();
 
-  useEffect(() => {
+  const togglePlayback = useCallback(async () => {
     const video = videoRef.current;
-    const stage = stageRef.current;
-    function syncFullscreen() {
-      setFullscreen(document.fullscreenElement === stage);
-    }
-    document.addEventListener('fullscreenchange', syncFullscreen);
-    return () => {
-      document.removeEventListener('fullscreenchange', syncFullscreen);
-      video?.pause();
-    };
-  }, []);
-
-  async function togglePlayback() {
-    const video = videoRef.current;
-    if (!video) return;
+    if (!video || video.error) return;
     if (!video.paused) {
       video.pause();
       return;
@@ -51,7 +38,28 @@ export function VideoResult({ videoUrl, poster, trackName, clipTime, showDownloa
       if (video.error) setError('load');
       else if (!(reason instanceof DOMException && reason.name === 'AbortError')) setError('play');
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    const stage = stageRef.current;
+    function syncFullscreen() {
+      setFullscreen(document.fullscreenElement === stage);
+    }
+    function handleFullscreenSpace(event: KeyboardEvent) {
+      if (!stage || document.fullscreenElement !== stage || event.key !== ' '
+        || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      event.preventDefault();
+      if (!event.repeat) void togglePlayback();
+    }
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    document.addEventListener('keydown', handleFullscreenSpace);
+    return () => {
+      document.removeEventListener('fullscreenchange', syncFullscreen);
+      document.removeEventListener('keydown', handleFullscreenSpace);
+      video?.pause();
+    };
+  }, [togglePlayback]);
 
   function seek(seconds: number) {
     const video = videoRef.current;
@@ -108,6 +116,7 @@ export function VideoResult({ videoUrl, poster, trackName, clipTime, showDownloa
             src={videoUrl}
             poster={poster}
             aria-label={trackName ? `Видео с текстом песни ${trackName}` : 'Видео с текстом песни'}
+            onClick={() => void togglePlayback()}
             onDurationChange={({ currentTarget }) => setDuration(Number.isFinite(currentTarget.duration) ? currentTarget.duration : 0)}
             onTimeUpdate={({ currentTarget }) => setTime(currentTarget.currentTime)}
             onPlay={() => setPlaying(true)}
