@@ -23,6 +23,17 @@ describe('updateLine', () => {
     expect(updated).toEqual({ ...firstLine, start_ms: 0, end_ms: null });
   });
 
+  it('сохраняет тайминги при правке пробелов, регистра и пунктуации и сбрасывает их при замене слов', () => {
+    const word_timings = [{ start_ms: 500, end_ms: 750 }, { start_ms: 750, end_ms: 1000 }];
+    const timedLine = { ...firstLine, word_timings };
+    const [spacing] = updateLine([timedLine], 'first', { text: 'первая   строка!' });
+    const [changed] = updateLine([timedLine], 'first', { text: 'Другая строка' });
+
+    expect(spacing.word_timings).toBe(word_timings);
+    expect(changed.word_timings).toBeNull();
+    expect(changed.start_ms).toBe(500);
+  });
+
   it('сохраняет ID, даже если он случайно попал в объект правки', () => {
     const patch = { id: 'other', text: '' };
     const [updated] = updateLine(lines, 'first', patch);
