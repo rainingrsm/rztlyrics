@@ -8,6 +8,7 @@ data/
 *.mp3
 *.wav
 *.mp4
+!frontend/src/features/landing/lipstick.mp4
 *.ass
 # Build and tools
 node_modules/
