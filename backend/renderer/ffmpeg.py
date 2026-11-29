@@ -10,7 +10,7 @@ from os import SEEK_END
 from pathlib import Path
 from tempfile import TemporaryFile
 
-from renderer.ass import FRAME_HEIGHT, FRAME_WIDTH
+from renderer.ass import FRAME_HEIGHT, FRAME_RATE, FRAME_WIDTH
 from renderer.models import RenderSpec
 from renderer.validation import MAX_AUDIO_BYTES, MAX_DURATION_MS, MIN_DURATION_MS
 
@@ -154,7 +154,7 @@ def validate_audio(path: Path) -> MediaInfo:
 
 
 def build_command(spec: RenderSpec, audio: Path, subtitles: Path, output: Path) -> list[str]:
-    """Собрать аргументы FFmpeg для MP4 в стиле Brat."""
+    """Собрать аргументы FFmpeg для вертикального MP4 с субтитрами."""
     # FFmpeg parses the filename option and the filter graph separately.
     filename = "'" + subtitles.resolve().as_posix().replace("'", r"'\''") + "'"
     subtitle_filter = "ass=filename='" + filename.replace("'", r"'\''") + "'"
@@ -168,7 +168,7 @@ def build_command(spec: RenderSpec, audio: Path, subtitles: Path, output: Path) 
         "-f",
         "lavfi",
         "-i",
-        f"color=c=0x8ace00:s={FRAME_WIDTH}x{FRAME_HEIGHT}:r=30",
+        f"color=c=black:s={FRAME_WIDTH}x{FRAME_HEIGHT}:r={FRAME_RATE}",
         "-i",
         str(audio.resolve()),
         "-map",

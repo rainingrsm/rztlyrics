@@ -1,9 +1,15 @@
 /** F1 + B1: DTO меняются вместе с docs/api.md и Python-схемами в одном согласованном PR. */
+export interface WordTiming {
+  start_ms: number | null;
+  end_ms: number | null;
+}
+
 export interface LyricLine {
   id: string;
   text: string;
   start_ms: number | null;
   end_ms: number | null;
+  word_timings?: WordTiming[] | null;
 }
 
 export interface LyricsDraft {

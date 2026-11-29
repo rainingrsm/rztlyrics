@@ -7,4 +7,5 @@ export const LIMITS = {
   maxTextLength: 120,
   maxLineIdLength: 64,
   minLineDurationMs: 100,
+  minWordDurationMs: 40,
 } as const;
