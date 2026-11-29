@@ -20,7 +20,7 @@
 .result-specs { padding: 10px 3px 2px; font-size: 14px; font-weight: 600; }
 
 .video-stage { position: relative; background: var(--video-background); }
-.result-video { display: block; width: 100%; aspect-ratio: 9 / 16; object-fit: contain; }
+.result-video { display: block; width: 100%; aspect-ratio: 9 / 16; object-fit: contain; cursor: pointer; }
 .video-controls {
   position: absolute;
   inset: auto 0 0;
