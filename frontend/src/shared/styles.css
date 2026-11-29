@@ -186,6 +186,7 @@ a { color: var(--text); text-underline-offset: 3px; }
 .media-range::-moz-range-thumb { width: 9px; height: 9px; border: 0; border-radius: 0; background: var(--accent); }
 .media-sound { display: flex; align-items: center; gap: 3px; }
 .media-volume { width: 32px; }
+.audio-player .media-volume { width: 48px; }
 .media-sound-icon { position: relative; width: 16px; height: 16px; }
 .media-sound-icon::before {
   content: '';
