@@ -96,19 +96,6 @@ function TrackControls({ audioUrl, onTimeChange }: { audioUrl: string; onTimeCha
           <span aria-hidden="true" className={playing ? 'audio-icon-pause' : 'audio-icon-play'} />
         </button>
         <span className="audio-player-clock timecode" aria-hidden="true">{timeLabel}</span>
-        <input
-          className="media-range audio-player-seek"
-          type="range"
-          aria-label="Позиция воспроизведения"
-          aria-valuetext={timeLabel}
-          min={0}
-          max={duration || 1}
-          step="any"
-          value={position}
-          disabled={!duration || error === 'load'}
-          style={{ '--range-progress': `${duration ? position / duration * 100 : 0}%` } as CSSProperties}
-          onChange={({ currentTarget }) => seek(currentTarget.valueAsNumber)}
-        />
         <div className="media-sound">
           <button className="media-control" type="button" aria-label={muteLabel} title={muteLabel}
             disabled={error === 'load'} onClick={() => {
@@ -132,6 +119,19 @@ function TrackControls({ audioUrl, onTimeChange }: { audioUrl: string; onTimeCha
             }}
           />
         </div>
+        <input
+          className="media-range audio-player-seek"
+          type="range"
+          aria-label="Позиция воспроизведения"
+          aria-valuetext={timeLabel}
+          min={0}
+          max={duration || 1}
+          step="any"
+          value={position}
+          disabled={!duration || error === 'load'}
+          style={{ '--range-progress': `${duration ? position / duration * 100 : 0}%` } as CSSProperties}
+          onChange={({ currentTarget }) => seek(currentTarget.valueAsNumber)}
+        />
       </div>
       {error && (
         <p className="field-error" role="alert">
