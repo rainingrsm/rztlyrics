@@ -1,8 +1,8 @@
-"""Вход Uvicorn: uvicorn app.main:app --reload. Бизнес-маршруты пока возвращают 501."""
+"""Вход Uvicorn: uvicorn app.main:app --reload."""
 
 from fastapi import FastAPI
 
-from app.api import health, jobs, projects, renders, uploads
+from app.api import auth, health, jobs, projects, renders, uploads
 from app.errors import register_error_handlers
 
 app = FastAPI(
@@ -13,5 +13,12 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
 )
 register_error_handlers(app)
-for router in (health.router, projects.router, uploads.router, renders.router, jobs.router):
+for router in (
+    health.router,
+    auth.router,
+    projects.router,
+    uploads.router,
+    renders.router,
+    jobs.router,
+):
     app.include_router(router, prefix="/api/v1")

@@ -116,8 +116,8 @@ export function UploadPage() {
           <FieldError id="upload-error" message={submitError} />
         </form>
         <figure className="media-frame">
-          <div className="brat-preview">после полуночи</div>
-          <figcaption><span>Пример кадра Brat</span><span className="timecode">9:16</span></figcaption>
+          <div className="subtitle-preview">после полуночи</div>
+          <figcaption><span>Пример кадра</span><span className="timecode">9:16</span></figcaption>
         </figure>
       </div>
     </section>

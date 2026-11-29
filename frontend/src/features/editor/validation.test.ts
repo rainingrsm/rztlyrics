@@ -3,6 +3,7 @@ import { validateDraftLines, validateRenderLines } from './validation';
 import { msToSeconds, secondsToMs } from './time';
 import { splitLyrics } from './lyrics';
 import type { LyricLine } from '../../shared/types/project';
+import { timingWords } from './words';
 
 const line = (id: string, start: number | null, end: number | null): LyricLine => ({ id, text: 'Своя строка', start_ms: start, end_ms: end });
 
@@ -63,6 +64,42 @@ describe('контракт ручной разметки', () => {
     expect(lines.map((entry) => entry.text)).toEqual(['Текст', 'Текст']);
     expect(lines[0].id).not.toBe(lines[1].id);
     expect(lines.every((entry) => entry.start_ms === null && entry.end_ms === null)).toBe(true);
+  });
+  it('сохраняет длинную строку целиком и поддерживает разные переводы строк', () => {
+    const lyrics = 'Я высоко — это запутанные мысли';
+    expect(splitLyrics(`${lyrics}\rВторая строка\r\nТретья`).map(({ text }) => text))
+      .toEqual([lyrics, 'Вторая строка', 'Третья']);
+  });
+});
+
+describe('тайминги отдельных слов', () => {
+  it('прикрепляет отдельную пунктуацию к слову и учитывает Unicode-пробелы', () => {
+    expect(timingWords('—\u0085я высоко — это\u001cчто-то!')).toEqual(['— я', 'высоко —', 'это', 'что-то!']);
+    expect(timingWords('♪ —')).toEqual(['♪ —']);
+  });
+  it('принимает полную разметку слов без границ строки и проверяет пересечение со следующей строкой', () => {
+    const exact = { ...line('1', null, null), word_timings: [{ start_ms: 100, end_ms: 140 }, { start_ms: 140, end_ms: 200 }] };
+    expect(validateRenderLines([exact, line('2', 200, 400)], 5000)).toEqual([]);
+    expect(validateRenderLines([exact, line('2', 199, 400)], 5000).map(({ field }) => field))
+      .toEqual(['lines[1].start_ms']);
+    expect(validateRenderLines([{ ...exact, text: 'Слово', start_ms: 100, end_ms: 140, word_timings: exact.word_timings.slice(0, 1) }], 5000))
+      .toEqual([]);
+  });
+  it('использует интервал строки при пустых таймингах слов и разрешает неполный черновик', () => {
+    const empty = { ...line('1', 0, 500), word_timings: [{ start_ms: null, end_ms: null }, { start_ms: null, end_ms: null }] };
+    expect(validateRenderLines([empty], 5000)).toEqual([]);
+    const draft = { ...empty, word_timings: [{ start_ms: 0, end_ms: 100 }, { start_ms: 100, end_ms: null }] };
+    expect(validateDraftLines([draft], 5000)).toEqual([]);
+    const short = { ...empty, end_ms: 39, word_timings: [{ start_ms: 0, end_ms: null }, empty.word_timings[1]] };
+    expect(validateDraftLines([short], 5000).map(({ field }) => field)).toEqual(['lines[0].end_ms']);
+    expect(validateRenderLines([draft], 5000).map(({ field }) => field)).toEqual(['lines[0].word_timings[1].end_ms']);
+  });
+  it('проверяет число слов, порядок и известные границы', () => {
+    const overlapping = { ...line('1', 0, 500), word_timings: [{ start_ms: 0, end_ms: 200 }, { start_ms: 160, end_ms: 600 }] };
+    expect(validateDraftLines([overlapping], 5000).map(({ field }) => field))
+      .toEqual(['lines[0].word_timings[1].start_ms', 'lines[0].word_timings[1].end_ms']);
+    expect(validateRenderLines([{ ...overlapping, text: 'Одно' }], 5000).map(({ field }) => field))
+      .toEqual(['lines[0].word_timings']);
   });
 });
 
