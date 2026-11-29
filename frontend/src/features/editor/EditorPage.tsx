@@ -6,12 +6,14 @@ import { LIMITS } from '../../shared/limits';
 import type { LyricsDraft, Project } from '../../shared/types/project';
 import { FieldError } from '../../shared/ui/FieldError';
 import { useUnsavedChanges } from '../../shared/ui/useUnsavedChanges';
+import { CABINET_PATH } from '../account/routes';
 import type { ResultNavigationState } from '../render/ResultPage';
 import { AudioPlayer } from './AudioPlayer';
 import { saveAndStartRender, splitLyrics } from './lyrics';
 import { msToSeconds } from './time';
 import { TimingTable } from './TimingTable';
 import { validateDraftLines, validateRenderLines, type TimingIssue } from './validation';
+import { hasWordTimings } from './words';
 
 type EditorState =
   | { status: 'loading' }
@@ -31,9 +33,18 @@ function copyDraft(project: Project): LyricsDraft {
   return { style: project.style, lines: project.lines.map((line) => ({ ...line })) };
 }
 
+const wordFieldPath = /^lines\[(\d+)\]\.word_timings(?:\[(\d+)\](?:\.(start_ms|end_ms))?)?$/;
+
 function validationFocusId(field: string): string | undefined {
   if (field === 'duration_ms') return 'editor-audio';
   if (field === 'lines') return 'lyrics-input';
+  const word = wordFieldPath.exec(field);
+  if (word) {
+    const rowNumber = Number(word[1]) + 1;
+    if (word[2] === undefined) return `timing-words-${rowNumber}`;
+    const boundary = word[3] === 'end_ms' ? 'end' : 'start';
+    return `timing-word-${boundary}-${rowNumber}-${Number(word[2]) + 1}`;
+  }
   const row = /^lines\[(\d+)\](?:\.(text|id|start_ms|end_ms))?$/.exec(field);
   if (!row) return undefined;
 
@@ -51,7 +62,7 @@ export function EditorPage() {
           <EditorHeading />
           <div className="panel state-panel">
             <p className="field-error" role="alert">В адресе не указан проект.</p>
-            <Link className="button" to="/">На главную</Link>
+            <Link className="button" to={CABINET_PATH}>В кабинет</Link>
           </div>
         </>
       )}
@@ -64,7 +75,7 @@ function EditorHeading({ children }: { children?: ReactNode }) {
     <header className="page-heading heading-with-actions">
       <div>
         <h1 className="editor-title">Тайминги</h1>
-        <p>Укажите, когда каждая строка появится в видео.</p>
+        <p>Укажите время всей строки или отдельных слов. Короткие фразы сформируются при создании видео.</p>
       </div>
       {children}
     </header>
@@ -79,6 +90,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
   const [lyricsError, setLyricsError] = useState<string>();
   const [currentTimeMs, setCurrentTimeMs] = useState<number | null>(null);
   const [renderIssues, setRenderIssues] = useState<TimingIssue[] | null>(null);
+  const [openWordLineId, setOpenWordLineId] = useState<string>();
   const [operationFeedback, setOperationFeedback] = useState<OperationFeedback>();
   const [resultJobId, setResultJobId] = useState<string>();
   const hasUnappliedLyrics = state.status === 'loaded' && state.lyricsInput !== state.appliedLyricsInput;
@@ -138,7 +150,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
           ) : (
             <>
               <p className="field-error" role="alert">{state.message}</p>
-              <Link className="button" to="/">На главную</Link>
+              <Link className="button" to={CABINET_PATH}>В кабинет</Link>
             </>
           )}
         </div>
@@ -164,7 +176,9 @@ function ProjectEditor({ projectId }: { projectId: string }) {
       return;
     }
 
-    const hasTimings = state.draft.lines.some((line) => line.start_ms !== null || line.end_ms !== null);
+    const hasTimings = state.draft.lines.some(
+      (line) => line.start_ms !== null || line.end_ms !== null || hasWordTimings(line.word_timings),
+    );
     if (hasTimings && !window.confirm('Разбить текст заново? Текущие тайминги будут удалены.')) return;
 
     setLyricsError(undefined);
@@ -211,14 +225,25 @@ function ProjectEditor({ projectId }: { projectId: string }) {
     } : current);
   }
 
+  function getWordLineId(field: string) {
+    const word = wordFieldPath.exec(field);
+    if (word && state.status === 'loaded') return state.draft.lines[Number(word[1])]?.id;
+  }
+
+  function showTimingIssues(issues: TimingIssue[]) {
+    const lineId = getWordLineId(issues[0].field);
+    if (lineId) setOpenWordLineId(lineId);
+    setRenderIssues(issues);
+  }
+
   function showOperationError(error: unknown, fallback: string, draftSaved = false) {
     const detail = error instanceof ApiError ? error.message : fallback;
     const message = draftSaved ? `Черновик сохранён. ${detail}` : detail;
     const field = error instanceof ApiError && error.status === 422 ? error.details.field : undefined;
     const fieldId = field && validationFocusId(field);
-    if (field && fieldId && document.getElementById(fieldId)) {
+    if (field && fieldId && (document.getElementById(fieldId) || getWordLineId(field))) {
       setOperationFeedback(undefined);
-      setRenderIssues([{ field, message }]);
+      showTimingIssues([{ field, message }]);
     } else {
       setOperationFeedback({ status: 'error', message });
     }
@@ -228,7 +253,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
     if (state.status !== 'loaded' || activeOperation.current || focusUnappliedLyrics() || focusInvalidTimingInput()) return;
     const issues = validateDraftLines(state.draft.lines, state.project.duration_ms);
     if (issues.length) {
-      setRenderIssues(issues);
+      showTimingIssues(issues);
       return;
     }
 
@@ -249,7 +274,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
     if (state.status !== 'loaded' || activeOperation.current || focusUnappliedLyrics() || focusInvalidTimingInput()) return;
     const issues = validateRenderLines(state.draft.lines, state.project.duration_ms);
     if (issues.length) {
-      setRenderIssues(issues);
+      showTimingIssues(issues);
       return;
     }
 
@@ -303,7 +328,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
               <label htmlFor="lyrics-input">Текст песни</label>
               <button className="button" type="button" onClick={handleSplitLyrics}>Разбить на строки</button>
             </div>
-            <p className="muted lyrics-help" id="lyrics-help">Каждая строка текста получит свой интервал.</p>
+            <p className="muted lyrics-help" id="lyrics-help">Вставьте текст с переносами строк. Строки целиком попадут в таблицу.</p>
             <textarea
               id="lyrics-input"
               rows={4}
@@ -324,6 +349,8 @@ function ProjectEditor({ projectId }: { projectId: string }) {
               durationMs={state.project.duration_ms}
               currentTimeMs={currentTimeMs}
               issues={renderIssues ?? []}
+              openWordLineId={openWordLineId}
+              onOpenWordLine={setOpenWordLineId}
               onTimingInput={() => {
                 clearDraftFeedback();
                 if (!state.dirty) setState({ ...state, dirty: true });
