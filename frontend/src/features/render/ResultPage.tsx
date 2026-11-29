@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { ApiError } from '../../shared/api/client';
 import { getProject } from '../../shared/api/projects';
 import type { RenderJob } from '../../shared/types/project';
+import { CABINET_PATH } from '../account/routes';
 import { pollJob } from './pollJob';
 import { VideoResult } from './VideoResult';
 
@@ -43,7 +44,7 @@ function getNavigationJobId(state: unknown, projectId: string): string | null {
   return null;
 }
 
-function ProjectResult({ projectId, initialJobId }: { projectId: string; initialJobId: string | null }) {
+export function ProjectResult({ projectId, initialJobId }: { projectId: string; initialJobId: string | null }) {
   const knownJobId = useRef(initialJobId);
   const [state, setState] = useState<ResultState>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -111,7 +112,7 @@ function ProjectResult({ projectId, initialJobId }: { projectId: string; initial
     case 'succeeded':
       // TODO(B2): Compare revisions once the job API includes the snapshot revision.
       return job.video_url
-        ? <VideoResult videoUrl={job.video_url} jobId={job.id} />
+        ? <VideoResult key={job.video_url} videoUrl={job.video_url} />
         : <ResultStatus title="Видео недоступно" message="Сервер не вернул ссылку на MP4." error />;
     default:
       return <ResultStatus title="Неизвестное состояние задачи" error />;
@@ -128,7 +129,7 @@ export function ResultPage() {
         <h1>Результат</h1>
         {id
           ? <Link className="button" to={`/projects/${encodeURIComponent(id)}/edit`}>К таймингам</Link>
-          : <Link className="button" to="/">На главную</Link>}
+          : <Link className="button" to={CABINET_PATH}>В кабинет</Link>}
       </header>
       {id && <ProjectResult key={`${id}:${jobId ?? ''}`} projectId={id} initialJobId={jobId} />}
     </section>

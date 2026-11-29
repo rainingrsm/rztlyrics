@@ -1,0 +1,70 @@
+{
+  "style": "classic",
+  "duration_ms": 10000,
+  "lines": [
+    {
+      "id": "verse-1", "text": "Lipstick, я наношу на себя lipstick", "start_ms": 0, "end_ms": 3400,
+      "word_timings": [
+        {"start_ms": 0, "end_ms": 1140},
+        {"start_ms": 1140, "end_ms": 1260},
+        {"start_ms": 1260, "end_ms": 1970},
+        {"start_ms": 1970, "end_ms": 2140},
+        {"start_ms": 2140, "end_ms": 2440},
+        {"start_ms": 2440, "end_ms": 3400}
+      ]
+    },
+    {
+      "id": "verse-2", "text": "Она сосёт мой рот, ей что-то кислит", "start_ms": 3500, "end_ms": 6600,
+      "word_timings": [
+        {"start_ms": 3500, "end_ms": 3860},
+        {"start_ms": 3860, "end_ms": 4380},
+        {"start_ms": 4380, "end_ms": 4610},
+        {"start_ms": 4610, "end_ms": 4970},
+        {"start_ms": 4970, "end_ms": 5200},
+        {"start_ms": 5200, "end_ms": 5930},
+        {"start_ms": 5930, "end_ms": 6600}
+      ]
+    },
+    {
+      "id": "verse-3", "text": "Я высоко — это запутанные мысли", "start_ms": 6650, "end_ms": 9650,
+      "word_timings": [
+        {"start_ms": 6650, "end_ms": 6810},
+        {"start_ms": 6810, "end_ms": 7600},
+        {"start_ms": 7600, "end_ms": 7840},
+        {"start_ms": 7840, "end_ms": 8920},
+        {"start_ms": 8920, "end_ms": 9650}
+      ]
+    }
+  ],
+  "rendered_cues": [
+    {"id": "lipstick-1", "text": "Lip", "start_ms": 0, "end_ms": 610},
+    {"id": "lipstick-2", "text": "Lipstick,", "start_ms": 610, "end_ms": 1140},
+    {"id": "lipstick-3", "text": "Lipstick, я", "start_ms": 1140, "end_ms": 1260},
+    {"id": "lipstick-4", "text": "на", "start_ms": 1260, "end_ms": 1470},
+    {"id": "lipstick-5", "text": "нано", "start_ms": 1470, "end_ms": 1730},
+    {"id": "lipstick-6", "text": "наношу", "start_ms": 1730, "end_ms": 1970},
+    {"id": "lipstick-7", "text": "на", "start_ms": 1970, "end_ms": 2140},
+    {"id": "lipstick-8", "text": "на себя", "start_ms": 2140, "end_ms": 2440},
+    {"id": "lipstick-9", "text": "на себя lip", "start_ms": 2440, "end_ms": 2830},
+    {"id": "lipstick-10", "text": "на себя lipstick", "start_ms": 2830, "end_ms": 3400},
+    {"id": "lipstick-11", "text": "Она", "start_ms": 3500, "end_ms": 3860},
+    {"id": "lipstick-12", "text": "Она сосёт", "start_ms": 3860, "end_ms": 4380},
+    {"id": "lipstick-13", "text": "мой", "start_ms": 4380, "end_ms": 4610},
+    {"id": "lipstick-14", "text": "мой рот,", "start_ms": 4610, "end_ms": 4970},
+    {"id": "lipstick-15", "text": "ей", "start_ms": 4970, "end_ms": 5200},
+    {"id": "lipstick-16", "text": "ей что-то", "start_ms": 5200, "end_ms": 5930},
+    {"id": "lipstick-17", "text": "кис", "start_ms": 5930, "end_ms": 6240},
+    {"id": "lipstick-18", "text": "кислит", "start_ms": 6240, "end_ms": 6600},
+    {"id": "lipstick-19", "text": "Я", "start_ms": 6650, "end_ms": 6810},
+    {"id": "lipstick-20", "text": "Я вы", "start_ms": 6810, "end_ms": 7060},
+    {"id": "lipstick-21", "text": "Я высо", "start_ms": 7060, "end_ms": 7290},
+    {"id": "lipstick-22", "text": "Я высоко —", "start_ms": 7290, "end_ms": 7600},
+    {"id": "lipstick-23", "text": "это", "start_ms": 7600, "end_ms": 7840},
+    {"id": "lipstick-24", "text": "это за", "start_ms": 7840, "end_ms": 8040},
+    {"id": "lipstick-25", "text": "это запу", "start_ms": 8040, "end_ms": 8240},
+    {"id": "lipstick-26", "text": "это запутан", "start_ms": 8240, "end_ms": 8450},
+    {"id": "lipstick-27", "text": "это запутанны", "start_ms": 8450, "end_ms": 8670},
+    {"id": "lipstick-28", "text": "это запутанные", "start_ms": 8670, "end_ms": 8920},
+    {"id": "lipstick-29", "text": "мысли", "start_ms": 8920, "end_ms": 9650}
+  ]
+}

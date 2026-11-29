@@ -7,7 +7,7 @@ import { validateRenderLines } from './validation';
  * Перед заменой существующей разметки UI обязан запросить подтверждение потери таймингов.
  */
 export function splitLyrics(text: string): LyricLine[] {
-  return text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => ({
+  return text.split(/\r\n?|\n/).map((line) => line.trim()).filter(Boolean).map((line) => ({
     id: crypto.randomUUID(), text: line, start_ms: null, end_ms: null,
   }));
 }
