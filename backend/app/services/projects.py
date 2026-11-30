@@ -82,11 +82,7 @@ def save_draft(
         project = _get_owned_project(session, project_id, owner_session_hash)
 
         # Сначала проверяем доступ и заменяем строки в одной транзакции.
-        session.execute(
-            delete(LyricLineRecord).where(
-                LyricLineRecord.project_id == project.id
-            )
-        )
+        session.execute(delete(LyricLineRecord).where(LyricLineRecord.project_id == project.id))
 
         project.style = draft.style
         project.revision += 1
