@@ -2,13 +2,15 @@
 """B2: согласование SQLite и Redis; ошибки очереди не должны оставлять вечный queued."""
 
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from redis import Redis
 from rq import Queue
-from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from datetime import datetime, timezone
+from rq.exceptions import NoSuchJobError
+from sqlalchemy import select
 
 from app.models.entities import LyricLineRecord
 from app.schemas.projects import LyricsUpdate, validate_render_ready
@@ -172,8 +174,43 @@ def get_result_path(job_id: UUID, owner_session_hash: str) -> Path:
 
 
 def reconcile_interrupted_jobs() -> int:
-    """TODO B2-04: найти потерянные running/queued по RQ+heartbeat, пометить failed, вернуть count.
+    """Пометить потерянные queued/running задания; не судить только по возрасту."""
+    settings = get_settings()
+    connection = Redis.from_url(settings.redis_url)
+    queue = Queue("renders", connection=connection, default_timeout=300)
 
-    Не объявлять живую задачу потерянной по одному возрасту; после restart доступен повтор.
-    """
-    raise NotImplementedError("B2-04: reconcile_interrupted_jobs")
+    # Если Redis недоступен, исключение намеренно пробрасывается:
+    # нельзя безопасно объявлять задания потерянными.
+    connection.ping()
+
+    with new_session() as db:
+        jobs = list(
+            db.scalars(
+                select(RenderJobRecord).where(
+                    RenderJobRecord.status.in_(("queued", "running"))
+                )
+            )
+        )
+
+        recovered = 0
+        for job in jobs:
+            try:
+                rq_job = queue.fetch_job(job.id)
+            except NoSuchJobError:
+                rq_job = None
+
+            if rq_job is not None:
+                rq_status = rq_job.get_status(refresh=True)
+                if str(rq_status) in ("queued", "started"):
+                    continue
+
+            job.status = "failed"
+            job.error_code = "WORKER_INTERRUPTED"
+            job.error_message = "Задание прервано и не было восстановлено."
+            job.finished_at = datetime.now(timezone.utc)
+            recovered += 1
+
+        if recovered:
+            db.commit()
+
+        return recovered

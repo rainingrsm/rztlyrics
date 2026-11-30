@@ -92,3 +92,89 @@ def test_load_job_returns_404_when_job_missing(monkeypatch):
         renders.load_job(uuid4(), "owner-hash")
 
     assert exc.value.status_code == 404
+
+def test_reconcile_keeps_active_rq_job(monkeypatch):
+    job = SimpleNamespace(
+        id=str(uuid4()),
+        status="running",
+        error_code=None,
+        error_message=None,
+        finished_at=None,
+    )
+
+    class FakeDB:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def scalars(self, statement):
+            return [job]
+
+        def commit(self):
+            raise AssertionError("Should not commit when job is active")
+
+    class FakeRQJob:
+        def get_status(self, refresh=True):
+            return "started"
+
+    class FakeQueue:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def fetch_job(self, job_id):
+            return FakeRQJob()
+
+    class FakeRedis:
+        def ping(self):
+            return True
+
+    monkeypatch.setattr(renders, "new_session", lambda: FakeDB())
+    monkeypatch.setattr(renders.Redis, "from_url", lambda *args, **kwargs: FakeRedis())
+    monkeypatch.setattr(renders, "Queue", FakeQueue)
+
+    assert renders.reconcile_interrupted_jobs() == 0
+    assert job.status == "running"
+
+
+def test_reconcile_marks_missing_rq_job_failed(monkeypatch):
+    job = SimpleNamespace(
+        id=str(uuid4()),
+        status="queued",
+        error_code=None,
+        error_message=None,
+        finished_at=None,
+    )
+
+    class FakeDB:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def scalars(self, statement):
+            return [job]
+
+        def commit(self):
+            pass
+
+    class FakeQueue:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def fetch_job(self, job_id):
+            return None
+
+    class FakeRedis:
+        def ping(self):
+            return True
+
+    monkeypatch.setattr(renders, "new_session", lambda: FakeDB())
+    monkeypatch.setattr(renders.Redis, "from_url", lambda *args, **kwargs: FakeRedis())
+    monkeypatch.setattr(renders, "Queue", FakeQueue)
+
+    assert renders.reconcile_interrupted_jobs() == 1
+    assert job.status == "failed"
+    assert job.error_code == "WORKER_INTERRUPTED"
