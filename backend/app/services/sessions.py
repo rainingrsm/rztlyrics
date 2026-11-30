@@ -1,17 +1,40 @@
 """B1: анонимная сессия без регистрации. Не доверять UUID проекта как авторизации."""
 
-from fastapi import Request, Response
+import hashlib
+import secrets
+
+from fastapi import HTTPException, Request, Response
+
+SESSION_COOKIE = "rzt_session"
+SESSION_MAX_AGE = 60 * 60 * 24 * 30  # 30 дней
+
+
+def _hash_session(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
 def get_or_create_session(request: Request, response: Response) -> str:
-    """TODO B1-01: криптографически случайная cookie, вернуть её hash для поиска владельца.
+    """Вернуть hash cookie; при её отсутствии создать новую сессию."""
+    token = request.cookies.get(SESSION_COOKIE)
 
-    HttpOnly, SameSite=Lax, Secure на HTTPS. Сессию создавать при POST /projects;
-    для чтения без cookie возвращать 404. Проверить разные браузерные сессии.
-    """
-    raise NotImplementedError("B1-01: anonymous session")
+    if not token:
+        token = secrets.token_urlsafe(32)
+        response.set_cookie(
+            key=SESSION_COOKIE,
+            value=token,
+            max_age=SESSION_MAX_AGE,
+            httponly=True,
+            samesite="lax",
+            secure=request.url.scheme == "https",
+        )
+
+    return _hash_session(token)
 
 
 def require_session(request: Request) -> str:
-    """TODO B1-01: вернуть hash существующей cookie; не создавать новую при GET чужого URL."""
-    raise NotImplementedError("B1-01: require_session")
+    """Вернуть hash существующей cookie; не создавать сессию для GET."""
+    token = request.cookies.get(SESSION_COOKIE)
+    if not token:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    return _hash_session(token)
