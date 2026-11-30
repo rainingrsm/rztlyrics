@@ -7,6 +7,11 @@ from uuid import UUID
 from fastapi import HTTPException
 from redis import Redis
 from rq import Queue
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from app.models.entities import LyricLineRecord
+from app.schemas.projects import LyricsUpdate, validate_render_ready
 
 from app.config import get_settings
 from app.db import new_session
@@ -30,13 +35,100 @@ def _enqueue_rq_job(job_id: UUID) -> None:
 
 
 def enqueue_render(project_id: UUID, owner_session_hash: str) -> RenderAccepted:
-    """TODO B2-02: проверить сессию/draft, сохранить неизменяемый snapshot, enqueue job_id.
+    with new_session() as db:
+        project = db.scalar(
+            select(ProjectRecord).where(
+                ProjectRecord.id == str(project_id),
+                ProjectRecord.owner_session_hash == owner_session_hash,
+            )
+        )
+        if project is None:
+            raise HTTPException(status_code=404, detail="Project not found")
 
-    UNIQUE partial index защищает от двух active jobs. При конфликте 409; Redis недоступен
-    -> записать failed и вернуть 503. Согласовать повтор/идемпотентность с B1 и F2.
-    Приёмка: двойной клик, правка draft во время рендера, отключённый Redis.
-    """
-    raise NotImplementedError("B2-02: enqueue_render")
+        if not project.audio_path or project.duration_ms is None:
+            raise HTTPException(
+                status_code=422,
+                detail="Для рендера нужен загруженный аудиофайл",
+            )
+
+        lines = list(
+            db.scalars(
+                select(LyricLineRecord)
+                .where(LyricLineRecord.project_id == project.id)
+                .order_by(LyricLineRecord.position)
+            )
+        )
+
+        draft = LyricsUpdate(
+            style=project.style,
+            lines=[
+                {
+                    "id": line.id,
+                    "text": line.text,
+                    "start_ms": line.start_ms,
+                    "end_ms": line.end_ms,
+                    "word_timings": line.word_timings,
+                }
+                for line in lines
+            ],
+        )
+        validate_render_ready(draft, project.duration_ms)
+
+        job_id = uuid4()
+        snapshot = {
+            "project_id": project.id,
+            "style": project.style,
+            "duration_ms": project.duration_ms,
+            "audio_path": project.audio_path,
+            "revision": project.revision,
+            "lines": [
+                {
+                    "id": line.id,
+                    "text": line.text,
+                    "start_ms": line.start_ms,
+                    "end_ms": line.end_ms,
+                    "word_timings": line.word_timings,
+                }
+                for line in lines
+            ],
+        }
+
+        job = RenderJobRecord(
+            id=str(job_id),
+            project_id=project.id,
+            status="queued",
+            snapshot=snapshot,
+        )
+        db.add(job)
+        project.latest_job_id = str(job_id)
+
+        try:
+            db.commit()
+        except IntegrityError as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Для проекта уже выполняется рендер",
+            ) from exc
+
+    try:
+        _enqueue_rq_job(job_id)
+    except Exception as exc:
+        with new_session() as db:
+            failed_job = db.get(RenderJobRecord, str(job_id))
+            if failed_job is not None:
+                failed_job.status = "failed"
+                failed_job.error_code = "QUEUE_UNAVAILABLE"
+                failed_job.error_message = "Не удалось поставить задание в очередь."
+                failed_job.finished_at = datetime.now(timezone.utc)
+                db.commit()
+
+        raise HTTPException(
+            status_code=503,
+            detail="Очередь рендера временно недоступна",
+        ) from exc
+
+    return RenderAccepted(job_id=job_id)
 
 
 def load_job(job_id: UUID, owner_session_hash: str) -> JobResponse:
