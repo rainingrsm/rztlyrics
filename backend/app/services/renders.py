@@ -1,24 +1,21 @@
-
 """B2: согласование SQLite и Redis; ошибки очереди не должны оставлять вечный queued."""
 
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from redis import Redis
 from rq import Queue
-from sqlalchemy.exc import IntegrityError
-from datetime import datetime, timezone
 from rq.exceptions import NoSuchJobError
 from sqlalchemy import select
-
-from app.models.entities import LyricLineRecord
-from app.schemas.projects import LyricsUpdate, validate_render_ready
+from sqlalchemy.exc import IntegrityError
 
 from app.config import get_settings
 from app.db import new_session
-from app.models.entities import ProjectRecord, RenderJobRecord
+from app.models.entities import LyricLineRecord, ProjectRecord, RenderJobRecord
 from app.schemas.jobs import ErrorDetail, JobResponse, RenderAccepted
+from app.schemas.projects import LyricsUpdate, validate_render_ready
 
 
 def _enqueue_rq_job(job_id: UUID) -> None:
@@ -156,13 +153,10 @@ def load_job(job_id: UUID, owner_session_hash: str) -> JobResponse:
             id=job.id,
             project_id=job.project_id,
             status=job.status,
-            video_url=(
-                f"/api/v1/jobs/{job.id}/video"
-                if job.status == "succeeded"
-                else None
-            ),
+            video_url=(f"/api/v1/jobs/{job.id}/video" if job.status == "succeeded" else None),
             error=error,
         )
+
 
 def get_result_path(job_id: UUID, owner_session_hash: str) -> Path:
     """TODO B2-03: вернуть проверенный MP4 своего succeeded job внутри DATA_DIR.
@@ -186,9 +180,7 @@ def reconcile_interrupted_jobs() -> int:
     with new_session() as db:
         jobs = list(
             db.scalars(
-                select(RenderJobRecord).where(
-                    RenderJobRecord.status.in_(("queued", "running"))
-                )
+                select(RenderJobRecord).where(RenderJobRecord.status.in_(("queued", "running")))
             )
         )
 

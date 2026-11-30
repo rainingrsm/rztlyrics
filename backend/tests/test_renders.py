@@ -25,8 +25,6 @@ def test_enqueue_rq_job_propagates_redis_error(monkeypatch):
         renders._enqueue_rq_job(job_id)
 
 
-
-
 def _fake_db(job=None, project=None):
     class FakeDB:
         def __enter__(self):
@@ -57,9 +55,7 @@ def test_load_job_returns_owned_job(monkeypatch):
     )
     project = SimpleNamespace(owner_session_hash="owner-hash")
 
-    monkeypatch.setattr(
-        renders, "new_session", lambda: _fake_db(job=job, project=project)
-    )
+    monkeypatch.setattr(renders, "new_session", lambda: _fake_db(job=job, project=project))
 
     result = renders.load_job(job_id, "owner-hash")
 
@@ -75,9 +71,7 @@ def test_load_job_hides_job_from_other_owner(monkeypatch):
     job = SimpleNamespace(id=job_id, project_id=uuid4())
     project = SimpleNamespace(owner_session_hash="another-owner")
 
-    monkeypatch.setattr(
-        renders, "new_session", lambda: _fake_db(job=job, project=project)
-    )
+    monkeypatch.setattr(renders, "new_session", lambda: _fake_db(job=job, project=project))
 
     with pytest.raises(HTTPException) as exc:
         renders.load_job(job_id, "owner-hash")
@@ -92,6 +86,7 @@ def test_load_job_returns_404_when_job_missing(monkeypatch):
         renders.load_job(uuid4(), "owner-hash")
 
     assert exc.value.status_code == 404
+
 
 def test_reconcile_keeps_active_rq_job(monkeypatch):
     job = SimpleNamespace(
