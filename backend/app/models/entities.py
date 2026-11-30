@@ -39,6 +39,7 @@ class LyricLineRecord(Base):
     text: Mapped[str] = mapped_column(String(120))
     start_ms: Mapped[int | None] = mapped_column(Integer)
     end_ms: Mapped[int | None] = mapped_column(Integer)
+    word_timings: Mapped[list[dict[str, int | None]] | None] = mapped_column(JSON, nullable=True)
 
 
 class RenderJobRecord(Base):
