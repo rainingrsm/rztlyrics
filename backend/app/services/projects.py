@@ -17,7 +17,7 @@ def _to_response(project: ProjectRecord, lines: list[LyricLineRecord]) -> Projec
         id=UUID(project.id),
         style=project.style,
         duration_ms=project.duration_ms,
-        audio_url=None,
+        audio_url=(f"/api/v1/projects/{project.id}/audio" if project.audio_path else None),
         lines=[
             {
                 "id": line.id,
