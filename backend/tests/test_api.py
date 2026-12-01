@@ -1,7 +1,9 @@
 """Проверяют только работающий каркас; успешный рендер эти тесты не подтверждают."""
 
+from contextlib import contextmanager
 from hashlib import sha256
 from pathlib import Path
+from uuid import UUID, uuid4
 
 import pytest
 from alembic import command
@@ -12,7 +14,9 @@ from sqlalchemy import select
 from app.config import get_settings
 from app.db import get_engine, new_session
 from app.main import app
-from app.models.entities import ProjectRecord
+from app.models.entities import ProjectRecord, RenderJobRecord
+from app.schemas.projects import LyricsUpdate
+from app.services import projects as project_service
 from app.services.sessions import SESSION_COOKIE, SESSION_MAX_AGE
 
 client = TestClient(app)
@@ -41,13 +45,252 @@ def test_health_is_explicitly_scaffold() -> None:
     assert client.get("/api/v1/health").json() == {"status": "ok", "stage": "scaffold"}
 
 
-def test_business_endpoint_never_fakes_success() -> None:
+def test_lyrics_endpoint_requires_anonymous_session() -> None:
     response = client.put(
         "/api/v1/projects/00000000-0000-0000-0000-000000000001/lyrics",
         json={"lines": []},
     )
-    assert response.status_code == 501
-    assert response.json()["error"]["code"] == "NOT_IMPLEMENTED"
+    assert response.status_code == 404
+    assert response.json()["error"]["message"] == "Project not found"
+
+
+def _create_project(client: TestClient) -> str:
+    response = client.post("/api/v1/projects")
+    assert response.status_code == 201
+    return response.json()["id"]
+
+
+def test_save_draft_and_reload_preserves_order_nulls_and_zero(project_client):
+    project_id = _create_project(project_client)
+    draft = {
+        "style": "brat",
+        "lines": [
+            {
+                "id": "line/first",
+                "text": 'Кириллица "кавычки" / слеш',
+                "start_ms": 0,
+                "end_ms": None,
+                "word_timings": None,
+            },
+            {
+                "id": "line-second",
+                "text": "два слова",
+                "start_ms": None,
+                "end_ms": None,
+                "word_timings": [
+                    {"start_ms": 0, "end_ms": 100},
+                    {"start_ms": None, "end_ms": None},
+                ],
+            },
+        ],
+    }
+
+    saved = project_client.put(f"/api/v1/projects/{project_id}/lyrics", json=draft)
+    restored = project_client.get(f"/api/v1/projects/{project_id}")
+
+    assert saved.status_code == 200
+    assert saved.json()["revision"] == 1
+    assert saved.json()["lines"] == draft["lines"]
+    assert restored.status_code == 200
+    assert restored.json() == saved.json()
+
+
+def test_empty_draft_is_saved_and_advances_revision(project_client):
+    project_id = _create_project(project_client)
+
+    first = project_client.put(
+        f"/api/v1/projects/{project_id}/lyrics", json={"style": "brat", "lines": []}
+    )
+    second = project_client.put(
+        f"/api/v1/projects/{project_id}/lyrics", json={"style": "brat", "lines": []}
+    )
+
+    assert first.status_code == second.status_code == 200
+    assert first.json()["lines"] == []
+    assert first.json()["revision"] == 1
+    assert second.json()["revision"] == 2
+
+
+def test_foreign_session_cannot_save_draft(project_client):
+    project_id = _create_project(project_client)
+    with TestClient(app, base_url="https://testserver") as other:
+        assert other.post("/api/v1/projects").status_code == 201
+        response = other.put(
+            f"/api/v1/projects/{project_id}/lyrics",
+            json={"style": "brat", "lines": []},
+        )
+
+    assert response.status_code == 404
+    assert project_client.get(f"/api/v1/projects/{project_id}").json()["revision"] == 0
+
+
+def test_save_allows_overlapping_intervals_until_render_validation(project_client):
+    project_id = _create_project(project_client)
+    with new_session() as session:
+        project = session.get(ProjectRecord, project_id)
+        project.duration_ms = 5_000
+        session.commit()
+
+    response = project_client.put(
+        f"/api/v1/projects/{project_id}/lyrics",
+        json={
+            "style": "brat",
+            "lines": [
+                {"id": "one", "text": "Первая", "start_ms": 0, "end_ms": 500},
+                {"id": "two", "text": "Вторая", "start_ms": 400, "end_ms": 900},
+            ],
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["revision"] == 1
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        {"id": "edge", "text": "Граница", "start_ms": 4_900, "end_ms": 5_000},
+        {
+            "id": "word-edge",
+            "text": "два слова",
+            "word_timings": [
+                {"start_ms": 4_800, "end_ms": 4_900},
+                {"start_ms": 4_900, "end_ms": 5_000},
+            ],
+        },
+    ],
+)
+def test_save_accepts_time_exactly_at_audio_end(project_client, line):
+    project_id = _create_project(project_client)
+    with new_session() as session:
+        project = session.get(ProjectRecord, project_id)
+        project.duration_ms = 5_000
+        session.commit()
+
+    response = project_client.put(
+        f"/api/v1/projects/{project_id}/lyrics", json={"style": "brat", "lines": [line]}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["revision"] == 1
+
+
+@pytest.mark.parametrize(
+    ("line", "field"),
+    [
+        (
+            {"id": "line", "text": "Текст", "start_ms": 4_900, "end_ms": 5_001},
+            "lines[0].end_ms",
+        ),
+        (
+            {
+                "id": "words",
+                "text": "два слова",
+                "word_timings": [
+                    {"start_ms": 0, "end_ms": 100},
+                    {"start_ms": 100, "end_ms": 5_001},
+                ],
+            },
+            "lines[0].word_timings[1].end_ms",
+        ),
+    ],
+)
+def test_save_rejects_line_or_word_time_after_audio_duration(project_client, line, field):
+    project_id = _create_project(project_client)
+    with new_session() as session:
+        project = session.get(ProjectRecord, project_id)
+        project.duration_ms = 5_000
+        session.commit()
+
+    response = project_client.put(
+        f"/api/v1/projects/{project_id}/lyrics",
+        json={"style": "brat", "lines": [line]},
+    )
+
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "INVALID_TIMING"
+    assert error["field"] == field
+    assert project_client.get(f"/api/v1/projects/{project_id}").json()["revision"] == 0
+
+
+def test_failed_draft_commit_keeps_previous_draft(project_client, monkeypatch):
+    project_id = _create_project(project_client)
+    url = f"/api/v1/projects/{project_id}/lyrics"
+    original = {
+        "style": "brat",
+        "lines": [
+            {
+                "id": "saved",
+                "text": "Исходный текст",
+                "start_ms": 0,
+                "end_ms": 100,
+                "word_timings": None,
+            }
+        ],
+    }
+    assert project_client.put(url, json=original).status_code == 200
+    real_new_session = project_service.new_session
+
+    @contextmanager
+    def failing_commit_session():
+        with real_new_session() as session:
+            original_commit = session.commit
+            session.commit = lambda: (_ for _ in ()).throw(RuntimeError("database commit failed"))
+            try:
+                yield session
+            finally:
+                session.commit = original_commit
+
+    monkeypatch.setattr(project_service, "new_session", failing_commit_session)
+    with new_session() as session:
+        owner_hash = session.get(ProjectRecord, project_id).owner_session_hash
+
+    with pytest.raises(RuntimeError, match="database commit failed"):
+        project_service.save_draft(
+            project_id=UUID(project_id),
+            owner_session_hash=owner_hash,
+            draft=LyricsUpdate(
+                lines=[{"id": "replacement", "text": "Новый текст", "start_ms": 0, "end_ms": 100}]
+            ),
+        )
+
+    restored = project_client.get(f"/api/v1/projects/{project_id}")
+    assert restored.status_code == 200
+    assert restored.json()["revision"] == 1
+    assert restored.json()["lines"] == original["lines"]
+
+
+def test_save_draft_does_not_change_existing_render_snapshot(project_client):
+    project_id = _create_project(project_client)
+    with new_session() as session:
+        project = session.get(ProjectRecord, project_id)
+        project.duration_ms = 5_000
+        job_id = str(uuid4())
+        snapshot = {"revision": 0, "lines": [{"id": "snapshot-line", "text": "Снимок"}]}
+        session.add(
+            RenderJobRecord(
+                id=job_id,
+                project_id=project_id,
+                status="succeeded",
+                snapshot=snapshot,
+            )
+        )
+        project.latest_job_id = job_id
+        session.commit()
+
+    response = project_client.put(
+        f"/api/v1/projects/{project_id}/lyrics",
+        json={
+            "style": "brat",
+            "lines": [{"id": "new", "text": "Новый текст", "start_ms": 0, "end_ms": 100}],
+        },
+    )
+
+    assert response.status_code == 200
+    with new_session() as session:
+        job = session.get(RenderJobRecord, job_id)
+        assert job.snapshot == snapshot
 
 
 def test_create_and_load_project_with_anonymous_session(project_client):
