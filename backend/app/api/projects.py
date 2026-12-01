@@ -1,13 +1,12 @@
-"""B1: проекты и сохранение черновика; до реализации все операции возвращают 501."""
+"""B1: owned projects and session-protected draft persistence."""
 
 from uuid import UUID
 
 from fastapi import APIRouter, Request, Response
 
-from app.errors import not_implemented
 from app.schemas.projects import LyricsUpdate, ProjectResponse
 from app.services.projects import create_project as create_project_record
-from app.services.projects import load_project
+from app.services.projects import load_project, save_draft
 from app.services.sessions import get_or_create_session, require_session
 
 router = APIRouter(tags=["projects"])
@@ -28,6 +27,7 @@ def get_project(project_id: UUID, request: Request) -> ProjectResponse:
 
 
 @router.put("/projects/{project_id}/lyrics", response_model=ProjectResponse)
-def save_lyrics(project_id: UUID, payload: LyricsUpdate) -> ProjectResponse:
-    """TODO B1-03: атомарно сохранить draft и revision; проверить восстановление после F5."""
-    not_implemented("B1", "сохранение строк и таймингов")
+def save_lyrics(project_id: UUID, request: Request, payload: LyricsUpdate) -> ProjectResponse:
+    """Save the current session's draft and return it only after the database commit."""
+    owner_session_hash = require_session(request)
+    return save_draft(project_id, owner_session_hash, payload)
