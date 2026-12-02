@@ -159,12 +159,34 @@ def load_job(job_id: UUID, owner_session_hash: str) -> JobResponse:
 
 
 def get_result_path(job_id: UUID, owner_session_hash: str) -> Path:
-    """TODO B2-03: вернуть проверенный MP4 своего succeeded job внутри DATA_DIR.
+    """Вернуть MP4 только владельцу завершённого задания."""
+    settings = get_settings()
 
-    Неизвестная/чужая задача -> 404; неготовый результат -> 409; путь не включать в DTO.
-    Маршрут использует FileResponse для Range и attachment, без открытия каталога /data.
-    """
-    raise NotImplementedError("B2-03: get_result_path")
+    with new_session() as db:
+        job = db.get(RenderJobRecord, str(job_id))
+        if job is None:
+            raise HTTPException(status_code=404, detail="Задание не найдено")
+
+        project = db.get(ProjectRecord, job.project_id)
+        if project is None or project.owner_session_hash != owner_session_hash:
+            raise HTTPException(status_code=404, detail="Задание не найдено")
+
+        if job.status != "succeeded" or not job.output_path:
+            raise HTTPException(status_code=409, detail="Видео ещё не готово")
+
+        data_dir = settings.data_dir.resolve()
+        result_path = Path(job.output_path).resolve()
+
+        # Не разрешаем отдавать файлы за пределами DATA_DIR.
+        if (
+            result_path == data_dir
+            or data_dir not in result_path.parents
+            or result_path.suffix.lower() != ".mp4"
+            or not result_path.is_file()
+        ):
+            raise HTTPException(status_code=404, detail="Видео не найдено")
+
+        return result_path
 
 
 def reconcile_interrupted_jobs() -> int:
