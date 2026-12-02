@@ -17,7 +17,7 @@ def _to_response(project: ProjectRecord, lines: list[LyricLineRecord]) -> Projec
         id=UUID(project.id),
         style=project.style,
         duration_ms=project.duration_ms,
-        audio_url=None,
+        audio_url=(f"/api/v1/projects/{project.id}/audio" if project.audio_path else None),
         lines=[
             {
                 "id": line.id,
@@ -73,6 +73,40 @@ def load_project(project_id: UUID, owner_session_hash: str) -> ProjectResponse:
         return _to_response(project, lines)
 
 
+def _validate_draft_duration(draft: LyricsUpdate, duration_ms: int | None) -> None:
+    """Keep every supplied boundary inside known audio without requiring a complete draft."""
+    if duration_ms is None:
+        return
+
+    for line_index, line in enumerate(draft.lines):
+        for field in ("start_ms", "end_ms"):
+            value = getattr(line, field)
+            if value is not None and value > duration_ms:
+                path = f"lines[{line_index}].{field}"
+                raise HTTPException(
+                    status_code=422,
+                    detail={
+                        "code": "INVALID_TIMING",
+                        "message": "Время строки выходит за длительность аудио",
+                        "field": path,
+                    },
+                )
+
+        for word_index, word in enumerate(line.word_timings or []):
+            for field in ("start_ms", "end_ms"):
+                value = getattr(word, field)
+                if value is not None and value > duration_ms:
+                    path = f"lines[{line_index}].word_timings[{word_index}].{field}"
+                    raise HTTPException(
+                        status_code=422,
+                        detail={
+                            "code": "INVALID_TIMING",
+                            "message": "Время слова выходит за длительность аудио",
+                            "field": path,
+                        },
+                    )
+
+
 def save_draft(
     project_id: UUID,
     owner_session_hash: str,
@@ -80,6 +114,7 @@ def save_draft(
 ) -> ProjectResponse:
     with new_session() as session:
         project = _get_owned_project(session, project_id, owner_session_hash)
+        _validate_draft_duration(draft, project.duration_ms)
 
         # Сначала проверяем доступ и заменяем строки в одной транзакции.
         session.execute(delete(LyricLineRecord).where(LyricLineRecord.project_id == project.id))
