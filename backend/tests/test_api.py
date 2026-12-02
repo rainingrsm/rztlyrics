@@ -16,10 +16,9 @@ def test_health_is_explicitly_scaffold() -> None:
     assert client.get("/api/v1/health").json() == {"status": "ok", "stage": "scaffold"}
 
 
-def test_business_endpoint_never_fakes_success() -> None:
+def test_create_project_requires_session() -> None:
     response = client.post("/api/v1/projects")
-    assert response.status_code == 501
-    assert response.json()["error"]["code"] == "NOT_IMPLEMENTED"
+    assert response.status_code == 401
 
 
 def test_validation_has_common_error_envelope() -> None:
