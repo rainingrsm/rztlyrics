@@ -16,6 +16,7 @@ class Settings:
     app_version: str
     commit_sha: str
     session_cookie_secure: bool
+    gigaam_model_dir: Path
 
 
 @lru_cache
@@ -30,4 +31,7 @@ def get_settings() -> Settings:
         app_version=os.getenv("APP_VERSION", "0.0.0"),
         commit_sha=os.getenv("COMMIT_SHA", "unknown"),
         session_cookie_secure=os.getenv("SESSION_COOKIE_SECURE", "false").lower() == "true",
+        gigaam_model_dir=Path(
+            os.getenv("GIGAAM_MODEL_DIR", str(data_dir / "models" / "gigaam-v4-ctc"))
+        ).resolve(),
     )

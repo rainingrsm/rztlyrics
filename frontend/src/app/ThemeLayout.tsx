@@ -4,18 +4,17 @@ import { Outlet } from 'react-router-dom';
 type Theme = 'light' | 'dark';
 
 export interface ThemePreferences {
-  theme: Theme | undefined;
+  theme: Theme;
   setTheme: (theme: Theme) => void;
 }
 
 const themeKey = 'rzt-theme';
 
-function readTheme(): Theme | undefined {
+function readTheme(): Theme {
   try {
-    const saved = localStorage.getItem(themeKey);
-    return saved === 'light' || saved === 'dark' ? saved : undefined;
+    return localStorage.getItem(themeKey) === 'dark' ? 'dark' : 'light';
   } catch {
-    return undefined;
+    return 'light';
   }
 }
 
