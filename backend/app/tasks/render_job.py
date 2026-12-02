@@ -3,7 +3,9 @@
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
+
 from sqlalchemy import update
+
 from app.config import get_settings
 from app.db import new_session
 from app.models.entities import RenderJobRecord
@@ -12,7 +14,7 @@ from renderer.render import render_video
 
 
 def run_render_job(job_id: str) -> None:
-       # Атомарно захватываем задачу: только один worker может сменить
+    # Атомарно захватываем задачу: только один worker может сменить
     # queued -> running. Повторный вызов для любого другого статуса выйдет.
     with new_session() as db:
         claim = db.execute(

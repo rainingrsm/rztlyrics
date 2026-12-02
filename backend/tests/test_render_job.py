@@ -83,9 +83,7 @@ def test_run_render_job_saves_successful_result(tmp_path, monkeypatch):
     render_job.run_render_job(job.id)
 
     assert job.status == "succeeded"
-    assert job.output_path == str(
-        (tmp_path / "jobs" / job.id / "result.mp4").resolve()
-    )
+    assert job.output_path == str((tmp_path / "jobs" / job.id / "result.mp4").resolve())
     assert Path(job.output_path).read_bytes() == b"fake mp4"
     assert job.error_code is None
 
@@ -112,6 +110,7 @@ def test_run_render_job_records_render_failure(tmp_path, monkeypatch):
     assert job.status == "failed"
     assert job.error_code == "RENDER_FAILED"
     assert job.error_message == "Не удалось создать видео."
+
 
 def test_run_render_job_does_not_render_twice(tmp_path, monkeypatch):
     job = make_job(tmp_path)

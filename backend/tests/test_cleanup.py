@@ -21,9 +21,7 @@ def test_safe_data_path_rejects_path_outside_data_dir(tmp_path):
     assert result is None
 
 
-def test_cleanup_dry_run_counts_expired_project_without_deleting(
-    monkeypatch, tmp_path
-):
+def test_cleanup_dry_run_counts_expired_project_without_deleting(monkeypatch, tmp_path):
     project = SimpleNamespace(
         id=uuid4(),
         updated_at=datetime.now(timezone.utc) - timedelta(days=2),
@@ -45,9 +43,7 @@ def test_cleanup_dry_run_counts_expired_project_without_deleting(
             rows = [project] if self.calls == 1 else []
             return SimpleNamespace(all=lambda: rows)
 
-    monkeypatch.setattr(
-        cleanup, "get_settings", lambda: SimpleNamespace(data_dir=tmp_path)
-    )
+    monkeypatch.setattr(cleanup, "get_settings", lambda: SimpleNamespace(data_dir=tmp_path))
     monkeypatch.setattr(cleanup, "new_session", FakeDB)
 
     assert cleanup.cleanup_expired_projects(dry_run=True) == 1
@@ -76,9 +72,7 @@ def test_cleanup_skips_project_with_active_job(monkeypatch, tmp_path):
             rows = [project] if self.calls == 1 else [active_job]
             return SimpleNamespace(all=lambda: rows)
 
-    monkeypatch.setattr(
-        cleanup, "get_settings", lambda: SimpleNamespace(data_dir=tmp_path)
-    )
+    monkeypatch.setattr(cleanup, "get_settings", lambda: SimpleNamespace(data_dir=tmp_path))
     monkeypatch.setattr(cleanup, "new_session", FakeDB)
 
     assert cleanup.cleanup_expired_projects(dry_run=True) == 0
