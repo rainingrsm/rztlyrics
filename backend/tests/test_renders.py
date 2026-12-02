@@ -65,6 +65,28 @@ def test_load_job_returns_owned_job(monkeypatch):
     assert result.video_url == f"/api/v1/jobs/{job_id}/video"
     assert result.error is None
 
+@pytest.mark.parametrize("status", ["queued", "running", "failed"])
+def test_load_job_has_no_video_url_when_not_succeeded(monkeypatch, status):
+    job_id = uuid4()
+    job = SimpleNamespace(
+        id=job_id,
+        project_id=uuid4(),
+        status=status,
+        error_code=None,
+        error_message=None,
+    )
+    project = SimpleNamespace(owner_session_hash="owner-hash")
+
+    monkeypatch.setattr(
+        renders,
+        "new_session",
+        lambda: _fake_db(job=job, project=project),
+    )
+
+    result = renders.load_job(job_id, "owner-hash")
+
+    assert result.status == status
+    assert result.video_url is None
 
 def test_load_job_hides_job_from_other_owner(monkeypatch):
     job_id = uuid4()
