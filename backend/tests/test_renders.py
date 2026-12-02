@@ -65,6 +65,7 @@ def test_load_job_returns_owned_job(monkeypatch):
     assert result.video_url == f"/api/v1/jobs/{job_id}/video"
     assert result.error is None
 
+
 @pytest.mark.parametrize("status", ["queued", "running", "failed"])
 def test_load_job_has_no_video_url_when_not_succeeded(monkeypatch, status):
     job_id = uuid4()
@@ -87,6 +88,7 @@ def test_load_job_has_no_video_url_when_not_succeeded(monkeypatch, status):
 
     assert result.status == status
     assert result.video_url is None
+
 
 def test_load_job_hides_job_from_other_owner(monkeypatch):
     job_id = uuid4()
@@ -196,6 +198,7 @@ def test_reconcile_marks_missing_rq_job_failed(monkeypatch):
     assert job.status == "failed"
     assert job.error_code == "WORKER_INTERRUPTED"
 
+
 def test_enqueue_render_creates_job_and_enqueues_it(monkeypatch):
     project = SimpleNamespace(
         id=str(uuid4()),
@@ -304,6 +307,7 @@ def test_enqueue_render_returns_409_when_active_job_exists(monkeypatch):
         renders.enqueue_render(uuid4(), "owner-hash")
 
     assert exc.value.status_code == 409
+
 
 def test_enqueue_render_marks_job_failed_when_queue_is_unavailable(monkeypatch):
     project = SimpleNamespace(
