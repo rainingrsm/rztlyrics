@@ -110,22 +110,34 @@ def enqueue_render(project_id: UUID, owner_session_hash: str) -> RenderAccepted:
                 detail="Для проекта уже выполняется рендер",
             ) from exc
 
-    try:
-        _enqueue_rq_job(job_id)
-    except Exception as exc:
-        with new_session() as db:
-            failed_job = db.get(RenderJobRecord, str(job_id))
-            if failed_job is not None:
-                failed_job.status = "failed"
-                failed_job.error_code = "QUEUE_UNAVAILABLE"
-                failed_job.error_message = "Не удалось поставить задание в очередь."
-                failed_job.finished_at = datetime.now(timezone.utc)
-                db.commit()
+        try:
+            _enqueue_rq_job(job_id)
+        except Exception as enqueue_exc:
+            try:
+                # Redis мог принять задачу, хотя подтверждение потерялось.
+                if _rq_job_exists(job_id):
+                    return RenderAccepted(job_id=job_id)
+            except Exception:
+                # Не удалось выяснить, принял ли Redis задачу.
+                # Оставляем queued: reconcile проверит её позднее.
+                raise HTTPException(
+                    status_code=503,
+                    detail="Не удалось подтвердить постановку задания в очередь",
+                ) from enqueue_exc
 
-        raise HTTPException(
-            status_code=503,
-            detail="Очередь рендера временно недоступна",
-        ) from exc
+            with new_session() as db:
+                failed_job = db.get(RenderJobRecord, str(job_id))
+                if failed_job is not None and failed_job.status == "queued":
+                    failed_job.status = "failed"
+                    failed_job.error_code = "QUEUE_UNAVAILABLE"
+                    failed_job.error_message = "Не удалось поставить задание в очередь."
+                    failed_job.finished_at = datetime.now(timezone.utc)
+                    db.commit()
+
+            raise HTTPException(
+                status_code=503,
+                detail="Очередь рендера временно недоступна",
+            ) from enqueue_exc
 
     return RenderAccepted(job_id=job_id)
 
@@ -153,7 +165,11 @@ def load_job(job_id: UUID, owner_session_hash: str) -> JobResponse:
             id=job.id,
             project_id=job.project_id,
             status=job.status,
-            video_url=(f"/api/v1/jobs/{job.id}/video" if job.status == "succeeded" else None),
+            video_url=(
+                f"/api/v1/jobs/{job.id}/video"
+                if job.status == "succeeded"
+                else None
+            ),
             error=error,
         )
 
@@ -202,7 +218,9 @@ def reconcile_interrupted_jobs() -> int:
     with new_session() as db:
         jobs = list(
             db.scalars(
-                select(RenderJobRecord).where(RenderJobRecord.status.in_(("queued", "running")))
+                select(RenderJobRecord).where(
+                    RenderJobRecord.status.in_(("queued", "running"))
+                )
             )
         )
 
@@ -228,3 +246,13 @@ def reconcile_interrupted_jobs() -> int:
             db.commit()
 
         return recovered
+
+
+def _rq_job_exists(job_id: UUID) -> bool:
+    connection = Redis.from_url(get_settings().redis_url)
+    queue = Queue("renders", connection=connection, default_timeout=300)
+
+    try:
+        return queue.fetch_job(str(job_id)) is not None
+    except NoSuchJobError:
+        return False
