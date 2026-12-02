@@ -55,9 +55,7 @@ def cleanup_expired_projects(
 
         for project in projects:
             jobs = session.scalars(
-                select(RenderJobRecord).where(
-                    RenderJobRecord.project_id == project.id
-                )
+                select(RenderJobRecord).where(RenderJobRecord.project_id == project.id)
             ).all()
 
             if any(job.status in ACTIVE_STATUSES for job in jobs):
@@ -65,10 +63,7 @@ def cleanup_expired_projects(
 
             paths = [
                 _safe_data_path(project.audio_path, data_dir),
-                *(
-                    _safe_data_path(job.output_path, data_dir)
-                    for job in jobs
-                ),
+                *(_safe_data_path(job.output_path, data_dir) for job in jobs),
             ]
 
             if dry_run:
@@ -76,14 +71,10 @@ def cleanup_expired_projects(
                 continue
 
             session.execute(
-                LyricLineRecord.__table__.delete().where(
-                    LyricLineRecord.project_id == project.id
-                )
+                LyricLineRecord.__table__.delete().where(LyricLineRecord.project_id == project.id)
             )
             session.execute(
-                RenderJobRecord.__table__.delete().where(
-                    RenderJobRecord.project_id == project.id
-                )
+                RenderJobRecord.__table__.delete().where(RenderJobRecord.project_id == project.id)
             )
             session.delete(project)
 
