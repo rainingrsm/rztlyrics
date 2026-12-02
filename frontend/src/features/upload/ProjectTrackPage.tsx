@@ -1,4 +1,4 @@
-import { Link, useLoaderData } from 'react-router-dom';
+import { useLoaderData } from 'react-router-dom';
 import type { Project } from '../../shared/types/project';
 import { AudioPlayer } from '../editor/AudioPlayer';
 import { ProjectResult } from '../render/ResultPage';
@@ -8,9 +8,8 @@ export function ProjectTrackPage() {
 
   return (
     <section>
-      <header className="page-heading heading-with-actions">
+      <header className="page-heading">
         <h1 className="editor-title">Трек</h1>
-        <Link className="button" to={`/projects/${encodeURIComponent(project.id)}/edit`}>К таймингам</Link>
       </header>
       <div className="track-layout">
         {project.audio_url && (
