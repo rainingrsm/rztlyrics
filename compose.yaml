@@ -25,12 +25,29 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
   worker:
     <<: *backend
     command: ["uv", "run", "--no-sync", "python", "-m", "app.tasks.worker"]
     depends_on:
       redis:
         condition: service_healthy
+
+  cleanup:
+    <<: *backend
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          uv run --no-sync python -c "from app.services.cleanup import cleanup_expired_projects; print(cleanup_expired_projects())"
+          sleep 86400
+        done
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
   redis:
     image: redis:7.4-alpine
     command: ["redis-server", "--appendonly", "yes"]
@@ -41,6 +58,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+
   web:
     build:
       context: .
