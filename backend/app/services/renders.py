@@ -132,7 +132,7 @@ def enqueue_render(project_id: UUID, owner_session_hash: str) -> RenderAccepted:
 
 def load_job(job_id: UUID, owner_session_hash: str) -> JobResponse:
     with new_session() as db:
-        job = db.get(RenderJobRecord, job_id)
+        job = db.get(RenderJobRecord, str(job_id))
 
         if job is None:
             raise HTTPException(status_code=404, detail="Задание не найдено")
