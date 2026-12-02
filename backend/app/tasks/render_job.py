@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
 
+from sqlalchemy import update
+
 from app.config import get_settings
 from app.db import new_session
 from app.models.entities import RenderJobRecord
@@ -12,17 +14,32 @@ from renderer.render import render_video
 
 
 def run_render_job(job_id: str) -> None:
-    """Выполнить сохранённый snapshot и записать статус результата."""
+    # Атомарно захватываем задачу: только один worker может сменить
+    # queued -> running. Повторный вызов для любого другого статуса выйдет.
     with new_session() as db:
+        claim = db.execute(
+            update(RenderJobRecord)
+            .where(
+                RenderJobRecord.id == job_id,
+                RenderJobRecord.status == "queued",
+            )
+            .values(
+                status="running",
+                started_at=datetime.now(timezone.utc),
+            )
+        )
+
+        if claim.rowcount != 1:
+            db.rollback()
+            return
+
+        db.commit()
+
         job = db.get(RenderJobRecord, job_id)
         if job is None:
             return
 
         snapshot = job.snapshot
-        job.status = "running"
-        job.started_at = datetime.now(timezone.utc)
-        db.commit()
-
     try:
         lines = tuple(
             LyricLine(
@@ -52,9 +69,9 @@ def run_render_job(job_id: str) -> None:
         )
 
         data_dir = get_settings().data_dir.resolve()
-        output_dir = data_dir / "renders"
+        output_dir = data_dir / "jobs" / str(UUID(job_id))
         output_dir.mkdir(parents=True, exist_ok=True)
-        output_path = output_dir / f"{UUID(job_id)}.mp4"
+        output_path = output_dir / "result.mp4"
         audio_path = Path(snapshot["audio_path"]).resolve()
 
         result = render_video(spec, audio_path, output_path)
