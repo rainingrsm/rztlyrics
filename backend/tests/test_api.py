@@ -113,7 +113,8 @@ def test_auto_timings_suggests_without_saving(project_client, monkeypatch):
     result = project_client.post(f"{project_url}/lyrics/auto-timings", json=payload)
     assert result.status_code == 422
     assert result.json()["error"] == {
-        "code": "LYRICS_AUDIO_MISMATCH", "message": "Текст не совпадает с аудио",
+        "code": "LYRICS_AUDIO_MISMATCH",
+        "message": "Текст не совпадает с аудио",
     }
     assert project_client.get(project_url).json()["lines"] == []
 
