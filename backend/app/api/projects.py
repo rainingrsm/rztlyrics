@@ -4,7 +4,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Request, Response
 
-from app.schemas.projects import LyricsUpdate, ProjectResponse
+from app.schemas.projects import AutoTimingsResponse, LyricsUpdate, ProjectResponse
+from app.services.alignment import suggest_timings
 from app.services.projects import create_project as create_project_record
 from app.services.projects import load_project, save_draft
 from app.services.sessions import get_or_create_session, require_session
@@ -31,3 +32,9 @@ def save_lyrics(project_id: UUID, request: Request, payload: LyricsUpdate) -> Pr
     """Save the current session's draft and return it only after the database commit."""
     owner_session_hash = require_session(request)
     return save_draft(project_id, owner_session_hash, payload)
+
+
+@router.post("/projects/{project_id}/lyrics/auto-timings", response_model=AutoTimingsResponse)
+def auto_timings(project_id: UUID, request: Request, payload: LyricsUpdate) -> AutoTimingsResponse:
+    """Suggest timings for the submitted text in the current owner's project."""
+    return suggest_timings(project_id, require_session(request), payload)
