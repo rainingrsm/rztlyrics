@@ -223,6 +223,16 @@ def test_enqueue_render_creates_job_and_enqueues_it(monkeypatch):
 
     result = renders.enqueue_render(uuid4(), "owner-hash")
 
+    # Меняем проект и строку уже после создания задания
+    project.audio_path = "/data/new-audio.mp3"
+    project.revision = 4
+    line.text = "Изменённый текст"
+
+    # Snapshot должен сохранить значения на момент запуска
+    assert db.added.snapshot["audio_path"] == "/data/audio.mp3"
+    assert db.added.snapshot["revision"] == 3
+    assert db.added.snapshot["lines"][0]["text"] == "Привет"
+
     assert result.job_id
     assert db.added.status == "queued"
     assert db.added.snapshot["audio_path"] == "/data/audio.mp3"
@@ -325,7 +335,7 @@ def test_enqueue_render_marks_job_failed_when_queue_is_unavailable(monkeypatch):
         raise RedisConnectionError("Redis is unavailable")
 
     monkeypatch.setattr(renders, "_enqueue_rq_job", fail_enqueue)
-
+    monkeypatch.setattr(renders, "_rq_job_exists", lambda job_id: False)
     with pytest.raises(HTTPException) as exc:
         renders.enqueue_render(uuid4(), "owner-hash")
 
