@@ -1,9 +1,7 @@
-# Python backend: стартовая точка
+# Python backend
 
-Это **каркас**, а не готовая нулевая версия. Работают запуск FastAPI, `/api/v1/health`,
-`/api/v1/version`, OpenAPI, схемы и проверка таймингов. Все продуктовые HTTP-маршруты
-возвращают `501 NOT_IMPLEMENTED`; функции в `services/` и `tasks/render_job.py` явно
-бросают `NotImplementedError`. Они не создают проекты, сессии, очередь или видео.
+FastAPI обслуживает проекты, загрузку аудио, черновики текста и таймингов,
+а также запуск рендера через очередь RQ.
 
 Python 3.12; зависимости фиксирует `uv.lock`. Команды выполняются из `backend/`:
 
@@ -13,10 +11,25 @@ uv run alembic upgrade head
 uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-OpenAPI: http://localhost:8000/api/docs. Миграция создаёт настоящие таблицы SQLite,
-но API пока с ними не работает. Локальные данные: `../data/`; Docker использует `/data`.
+OpenAPI: http://localhost:8000/api/docs. Локальные данные находятся в `../data/`,
+Docker использует `/data`.
 Конфигурация читается из переменных окружения; локальный Python не загружает `.env`
 автоматически. Для стандартного локального запуска достаточно значений по умолчанию.
+
+## Автотайминги
+
+Docker-образ включает GigaAM-v4 CTC. Для запуска без Docker установите CPU-зависимости
+и скачайте модель из каталога `backend/`:
+
+```powershell
+uv sync --frozen --extra autotimings
+uv run --extra autotimings hf download ai-sage/GigaAM-v4 config.json model.safetensors modeling_gigaam.py LICENSE --revision 5b81216afa29c8b5a1a3e64c424c8416e18c1e5b --local-dir ../data/models/gigaam-v4-ctc
+uv run --extra autotimings uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+`GIGAAM_MODEL_DIR` задаёт другой путь к модели. Модель загружается в память при первом
+запросе. Результат появляется в черновике редактора и записывается по кнопке «Сохранить»
+или при запуске генерации.
 
 ## Где писать код
 
