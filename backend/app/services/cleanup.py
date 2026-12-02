@@ -46,6 +46,7 @@ def cleanup_expired_projects(
     data_dir = get_settings().data_dir.resolve()
     cutoff = datetime.now(timezone.utc) - timedelta(hours=retention_hours)
     removed = 0
+    files_to_delete: list[Path] = []
 
     with new_session() as session:
         projects = session.scalars(
@@ -74,7 +75,6 @@ def cleanup_expired_projects(
                 removed += 1
                 continue
 
-            # Удаляем записи проекта и связанные строки/задачи.
             session.execute(
                 LyricLineRecord.__table__.delete().where(
                     LyricLineRecord.project_id == project.id
@@ -86,16 +86,21 @@ def cleanup_expired_projects(
                 )
             )
             session.delete(project)
-            session.flush()
 
-            # Удаляем только файлы, проверенные на принадлежность DATA_DIR.
-            for path in paths:
-                if path is not None and path.is_file():
-                    path.unlink()
-
+            files_to_delete.extend(path for path in paths if path is not None)
             removed += 1
 
         if not dry_run:
             session.commit()
+
+    # Удаляем файлы только после успешного commit БД.
+    if not dry_run:
+        for path in files_to_delete:
+            try:
+                if path.is_file():
+                    path.unlink()
+            except OSError:
+                # Не отменяем очистку БД из-за ошибки удаления отдельного файла.
+                continue
 
     return removed
