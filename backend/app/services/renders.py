@@ -165,11 +165,7 @@ def load_job(job_id: UUID, owner_session_hash: str) -> JobResponse:
             id=job.id,
             project_id=job.project_id,
             status=job.status,
-            video_url=(
-                f"/api/v1/jobs/{job.id}/video"
-                if job.status == "succeeded"
-                else None
-            ),
+            video_url=(f"/api/v1/jobs/{job.id}/video" if job.status == "succeeded" else None),
             error=error,
         )
 
@@ -218,9 +214,7 @@ def reconcile_interrupted_jobs() -> int:
     with new_session() as db:
         jobs = list(
             db.scalars(
-                select(RenderJobRecord).where(
-                    RenderJobRecord.status.in_(("queued", "running"))
-                )
+                select(RenderJobRecord).where(RenderJobRecord.status.in_(("queued", "running")))
             )
         )
 
