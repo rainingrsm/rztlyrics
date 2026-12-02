@@ -3,7 +3,7 @@ import type { ThemePreferences } from '../../app/ThemeLayout';
 
 export function PublicLayout() {
   const { theme, setTheme } = useOutletContext<ThemePreferences>();
-  const light = theme !== 'dark';
+  const light = theme === 'light';
 
   return (
     <div className={light ? 'public-site light-theme' : 'public-site'}>

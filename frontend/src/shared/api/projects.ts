@@ -1,5 +1,5 @@
 import { request } from './client';
-import type { LyricsDraft, Project, QueuedRender, RenderJob } from '../types/project';
+import type { LyricLine, LyricsDraft, Project, QueuedRender, RenderJob } from '../types/project';
 
 /** F1 + B1: создать проект; сервер устанавливает HttpOnly-сессию. Пока API отвечает 501. */
 export function createProject(signal?: AbortSignal): Promise<Project> {
@@ -21,6 +21,12 @@ export function getProject(projectId: string, signal?: AbortSignal): Promise<Pro
 /** F2 + B1: полностью заменить черновик и дождаться подтверждения перед render. */
 export function saveLyrics(projectId: string, draft: LyricsDraft): Promise<Project> {
   return request(`/projects/${encodeURIComponent(projectId)}/lyrics`, { method: 'PUT', body: JSON.stringify(draft) });
+}
+
+export function getAutoTimings(projectId: string, lines: LyricLine[], signal?: AbortSignal): Promise<{ lines: LyricLine[] }> {
+  return request(`/projects/${encodeURIComponent(projectId)}/lyrics/auto-timings`, {
+    method: 'POST', body: JSON.stringify({ lines }), signal,
+  });
 }
 
 /** F1 + B2: явный POST только по нажатию; сетевой сбой опроса не повторяет создание задачи. */

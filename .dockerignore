@@ -1,4 +1,5 @@
 .git
+.asr-benchmark
 .env
 **/node_modules
 **/dist

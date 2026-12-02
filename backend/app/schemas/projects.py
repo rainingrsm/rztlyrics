@@ -98,6 +98,10 @@ class LyricsUpdate(BaseModel):
         return self
 
 
+class AutoTimingsResponse(BaseModel):
+    lines: list[LyricLine]
+
+
 class ProjectResponse(BaseModel):
     """DTO проекта; внутренние пути и идентификатор сессии не покидают backend."""
 

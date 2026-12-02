@@ -24,7 +24,9 @@ export function App() {
             <li aria-current={stage === 'track' ? 'step' : undefined}>
               {stage === 'track' ? 'Трек' : <Link to={projectPath ? `${projectPath}/track` : CABINET_PATH}>Трек</Link>}
             </li>
-            <li aria-current={stage === 'edit' ? 'step' : undefined}>Тайминги</li>
+            <li aria-current={stage === 'edit' ? 'step' : undefined}>
+              {projectPath && stage !== 'edit' ? <Link to={`${projectPath}/edit`}>Тайминги</Link> : 'Тайминги'}
+            </li>
             <li aria-current={stage === 'settings' ? 'step' : undefined}>
               {stage === 'settings' ? 'Настройки' : <Link to={settingsPath}>Настройки</Link>}
             </li>

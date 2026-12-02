@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiError } from '../../shared/api/client';
-import { getProject, saveLyrics } from '../../shared/api/projects';
+import { getAutoTimings, getProject, saveLyrics } from '../../shared/api/projects';
 import { LIMITS } from '../../shared/limits';
 import type { LyricsDraft, Project } from '../../shared/types/project';
 import { FieldError } from '../../shared/ui/FieldError';
@@ -27,7 +27,8 @@ type EditorState =
     appliedLyricsInput: string;
   };
 
-type OperationFeedback = { status: 'saving' | 'saved' | 'starting' } | { status: 'error'; message: string };
+type PendingOperation = 'saving' | 'starting' | 'aligning';
+type OperationFeedback = { status: PendingOperation | 'saved' } | { status: 'error'; message: string };
 
 function copyDraft(project: Project): LyricsDraft {
   return { style: project.style, lines: project.lines.map((line) => ({ ...line })) };
@@ -158,10 +159,12 @@ function ProjectEditor({ projectId }: { projectId: string }) {
     );
   }
 
-  function handleSplitLyrics() {
-    if (state.status !== 'loaded') return;
+  const hasDraftTimings = state.draft.lines.some(
+    (line) => line.start_ms !== null || line.end_ms !== null || hasWordTimings(line.word_timings),
+  );
 
-    const lines = splitLyrics(state.lyricsInput);
+  function getInputLines(input: string) {
+    const lines = splitLyrics(input);
     if (lines.length === 0) {
       setLyricsError('Введите хотя бы одну непустую строку.');
       return;
@@ -176,14 +179,51 @@ function ProjectEditor({ projectId }: { projectId: string }) {
       return;
     }
 
-    const hasTimings = state.draft.lines.some(
-      (line) => line.start_ms !== null || line.end_ms !== null || hasWordTimings(line.word_timings),
-    );
-    if (hasTimings && !window.confirm('Разбить текст заново? Текущие тайминги будут удалены.')) return;
+    return lines;
+  }
+
+  function handleSplitLyrics() {
+    if (state.status !== 'loaded' || activeOperation.current) return;
+    const lines = getInputLines(state.lyricsInput);
+    if (!lines || (hasDraftTimings && !window.confirm('Разбить текст заново? Текущие тайминги будут удалены.'))) return;
 
     setLyricsError(undefined);
     clearDraftFeedback();
     setState({ ...state, draft: { ...state.draft, lines }, dirty: true, appliedLyricsInput: state.lyricsInput });
+  }
+
+  async function handleAutoTimings() {
+    if (state.status !== 'loaded' || activeOperation.current) return;
+    const lines = getInputLines(state.lyricsInput);
+    if (!lines) return;
+    if (!state.project.audio_url) {
+      setLyricsError('Загрузите аудиодорожку, чтобы расставить тайминги.');
+      return;
+    }
+    if (hasDraftTimings && !window.confirm('Заменить текущие тайминги автоматическими?')) return;
+
+    setLyricsError(undefined);
+    const operation = beginOperation('aligning');
+    try {
+      const { lines: timedLines } = await getAutoTimings(state.project.id, lines, operation.signal);
+      if (operation.signal.aborted) return;
+      setState((current) => current === state ? {
+        ...state,
+        draft: { ...state.draft, lines: timedLines },
+        dirty: true,
+        appliedLyricsInput: state.lyricsInput,
+      } : current);
+    } catch (error) {
+      if (operation.signal.aborted) return;
+      if (error instanceof ApiError && error.details.code === 'LYRICS_AUDIO_MISMATCH') {
+        setLyricsError('Текст не совпадает с аудио');
+      } else {
+        setLyricsError(error instanceof ApiError ? error.message : 'Не удалось расставить тайминги. Повторите попытку.');
+      }
+    } finally {
+      activeOperation.current = null;
+      if (!operation.signal.aborted) setOperationFeedback(undefined);
+    }
   }
 
   function clearDraftFeedback() {
@@ -205,7 +245,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
     return true;
   }
 
-  function beginOperation(status: 'saving' | 'starting'): AbortController {
+  function beginOperation(status: PendingOperation): AbortController {
     const controller = new AbortController();
     activeOperation.current = controller;
     setRenderIssues(null);
@@ -295,7 +335,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
 
   const audioError = renderIssues?.find(({ field }) => field === 'duration_ms')?.message;
   const lyricsMessage = lyricsError ?? renderIssues?.find(({ field }) => field === 'lines')?.message;
-  const isBusy = operationFeedback?.status === 'saving' || operationFeedback?.status === 'starting';
+  const isBusy = operationFeedback?.status === 'saving' || operationFeedback?.status === 'starting' || operationFeedback?.status === 'aligning';
 
   return (
     <fieldset className="editor-fields" ref={editorRef} disabled={isBusy}>
@@ -326,7 +366,10 @@ function ProjectEditor({ projectId }: { projectId: string }) {
           <div className="panel lyrics-panel">
             <div className="panel-heading">
               <label htmlFor="lyrics-input">Текст песни</label>
-              <button className="button" type="button" onClick={handleSplitLyrics}>Разбить на строки</button>
+              <div className="actions">
+                <button className="button" type="button" onClick={handleSplitLyrics}>Разбить на строки</button>
+                <button className="button" type="button" onClick={() => void handleAutoTimings()}>Автотайминги</button>
+              </div>
             </div>
             <p className="muted lyrics-help" id="lyrics-help">Вставьте текст с переносами строк. Строки целиком попадут в таблицу.</p>
             <textarea
@@ -341,6 +384,7 @@ function ProjectEditor({ projectId }: { projectId: string }) {
                 setState({ ...state, lyricsInput: event.target.value });
               }}
             />
+            {operationFeedback?.status === 'aligning' && <p className="progress-label" role="status">Расставляем тайминги…</p>}
             <FieldError id="lyrics-error" message={lyricsMessage} />
           </div>
           <div className="panel timing-panel">

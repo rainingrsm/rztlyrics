@@ -16,8 +16,10 @@ from app.db import get_engine, new_session
 from app.main import app
 from app.models.entities import ProjectRecord, RenderJobRecord
 from app.schemas.projects import LyricsUpdate
+from app.services import alignment as alignment_service
 from app.services import projects as project_service
 from app.services.sessions import SESSION_COOKIE, SESSION_MAX_AGE
+from renderer.models import LyricLine, WordTiming
 
 client = TestClient(app)
 
@@ -58,6 +60,63 @@ def _create_project(client: TestClient) -> str:
     response = client.post("/api/v1/projects")
     assert response.status_code == 201
     return response.json()["id"]
+
+
+def test_auto_timings_suggests_without_saving(project_client, monkeypatch):
+    project_id = _create_project(project_client)
+    project_url = f"/api/v1/projects/{project_id}"
+    audio = get_settings().data_dir / "projects" / project_id / "audio.wav"
+    audio.parent.mkdir(parents=True)
+    audio.touch()
+    with new_session() as session:
+        project = session.get(ProjectRecord, project_id)
+        project.audio_path = str(audio)
+        project.duration_ms = 5000
+        session.commit()
+
+    payload = {"lines": [{"id": "draft", "text": "Мой текст"}]}
+
+    def align(path, texts, model_path):
+        assert path == audio
+        assert texts == ["Мой текст"]
+        assert model_path == get_settings().gigaam_model_dir
+        return (
+            LyricLine("inferred", texts[0], 200, 520, (WordTiming(200, 320), WordTiming(400, 520))),
+        )
+
+    monkeypatch.setattr(alignment_service, "align_lyrics", align)
+    result = project_client.post(f"{project_url}/lyrics/auto-timings", json=payload)
+    assert result.status_code == 200
+    assert result.json() == {
+        "lines": [
+            {
+                "id": "draft",
+                "text": "Мой текст",
+                "start_ms": 200,
+                "end_ms": 520,
+                "word_timings": [
+                    {"start_ms": 200, "end_ms": 320},
+                    {"start_ms": 400, "end_ms": 520},
+                ],
+            }
+        ]
+    }
+    assert project_client.get(project_url).json()["lines"] == []
+    with TestClient(app, base_url="https://testserver") as other:
+        _create_project(other)
+        assert other.post(f"{project_url}/lyrics/auto-timings", json=payload).status_code == 404
+
+    def mismatch(*_):
+        raise alignment_service.LyricsAudioMismatch()
+
+    monkeypatch.setattr(alignment_service, "align_lyrics", mismatch)
+    result = project_client.post(f"{project_url}/lyrics/auto-timings", json=payload)
+    assert result.status_code == 422
+    assert result.json()["error"] == {
+        "code": "LYRICS_AUDIO_MISMATCH",
+        "message": "Текст не совпадает с аудио",
+    }
+    assert project_client.get(project_url).json()["lines"] == []
 
 
 def test_save_draft_and_reload_preserves_order_nulls_and_zero(project_client):
