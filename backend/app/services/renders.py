@@ -110,29 +110,41 @@ def enqueue_render(project_id: UUID, owner_session_hash: str) -> RenderAccepted:
                 detail="Для проекта уже выполняется рендер",
             ) from exc
 
-    try:
-        _enqueue_rq_job(job_id)
-    except Exception as exc:
-        with new_session() as db:
-            failed_job = db.get(RenderJobRecord, str(job_id))
-            if failed_job is not None:
-                failed_job.status = "failed"
-                failed_job.error_code = "QUEUE_UNAVAILABLE"
-                failed_job.error_message = "Не удалось поставить задание в очередь."
-                failed_job.finished_at = datetime.now(timezone.utc)
-                db.commit()
+        try:
+            _enqueue_rq_job(job_id)
+        except Exception as enqueue_exc:
+            try:
+                # Redis мог принять задачу, хотя подтверждение потерялось.
+                if _rq_job_exists(job_id):
+                    return RenderAccepted(job_id=job_id)
+            except Exception:
+                # Не удалось выяснить, принял ли Redis задачу.
+                # Оставляем queued: reconcile проверит её позднее.
+                raise HTTPException(
+                    status_code=503,
+                    detail="Не удалось подтвердить постановку задания в очередь",
+                ) from enqueue_exc
 
-        raise HTTPException(
-            status_code=503,
-            detail="Очередь рендера временно недоступна",
-        ) from exc
+            with new_session() as db:
+                failed_job = db.get(RenderJobRecord, str(job_id))
+                if failed_job is not None and failed_job.status == "queued":
+                    failed_job.status = "failed"
+                    failed_job.error_code = "QUEUE_UNAVAILABLE"
+                    failed_job.error_message = "Не удалось поставить задание в очередь."
+                    failed_job.finished_at = datetime.now(timezone.utc)
+                    db.commit()
+
+            raise HTTPException(
+                status_code=503,
+                detail="Очередь рендера временно недоступна",
+            ) from enqueue_exc
 
     return RenderAccepted(job_id=job_id)
 
 
 def load_job(job_id: UUID, owner_session_hash: str) -> JobResponse:
     with new_session() as db:
-        job = db.get(RenderJobRecord, job_id)
+        job = db.get(RenderJobRecord, str(job_id))
 
         if job is None:
             raise HTTPException(status_code=404, detail="Задание не найдено")
@@ -159,12 +171,34 @@ def load_job(job_id: UUID, owner_session_hash: str) -> JobResponse:
 
 
 def get_result_path(job_id: UUID, owner_session_hash: str) -> Path:
-    """TODO B2-03: вернуть проверенный MP4 своего succeeded job внутри DATA_DIR.
+    """Вернуть MP4 только владельцу завершённого задания."""
+    settings = get_settings()
 
-    Неизвестная/чужая задача -> 404; неготовый результат -> 409; путь не включать в DTO.
-    Маршрут использует FileResponse для Range и attachment, без открытия каталога /data.
-    """
-    raise NotImplementedError("B2-03: get_result_path")
+    with new_session() as db:
+        job = db.get(RenderJobRecord, str(job_id))
+        if job is None:
+            raise HTTPException(status_code=404, detail="Задание не найдено")
+
+        project = db.get(ProjectRecord, job.project_id)
+        if project is None or project.owner_session_hash != owner_session_hash:
+            raise HTTPException(status_code=404, detail="Задание не найдено")
+
+        if job.status != "succeeded" or not job.output_path:
+            raise HTTPException(status_code=409, detail="Видео ещё не готово")
+
+        data_dir = settings.data_dir.resolve()
+        result_path = Path(job.output_path).resolve()
+
+        # Не разрешаем отдавать файлы за пределами DATA_DIR.
+        if (
+            result_path == data_dir
+            or data_dir not in result_path.parents
+            or result_path.suffix.lower() != ".mp4"
+            or not result_path.is_file()
+        ):
+            raise HTTPException(status_code=404, detail="Видео не найдено")
+
+        return result_path
 
 
 def reconcile_interrupted_jobs() -> int:
@@ -206,3 +240,13 @@ def reconcile_interrupted_jobs() -> int:
             db.commit()
 
         return recovered
+
+
+def _rq_job_exists(job_id: UUID) -> bool:
+    connection = Redis.from_url(get_settings().redis_url)
+    queue = Queue("renders", connection=connection, default_timeout=300)
+
+    try:
+        return queue.fetch_job(str(job_id)) is not None
+    except NoSuchJobError:
+        return False
