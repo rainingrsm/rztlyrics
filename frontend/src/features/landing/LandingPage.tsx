@@ -8,6 +8,7 @@ import clipAudio from './lipstick-clip.m4a?url';
 import clipTiming from './lipstick-timings.json';
 import clipVideo from './lipstick.mp4?url';
 import clipPoster from './lipstick.webp?url';
+import clipSubtitles from './lipstick.ass?url';
 
 const track = {
   title: 'LIPSTICK',
@@ -23,6 +24,7 @@ function TrackClip({ id, showDownloads }: { id?: string; showDownloads?: boolean
     <div id={id} className="landing-demo">
       <VideoResult
         videoUrl={clipVideo} poster={clipPoster} showDownloads={showDownloads}
+        mp4DownloadUrl={clipVideo} assDownloadUrl={clipSubtitles}
         trackName={`${track.artists} — ${track.title}`} clipTime={clipLabel}
       />
     </div>

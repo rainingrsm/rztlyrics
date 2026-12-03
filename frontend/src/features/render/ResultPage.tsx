@@ -112,7 +112,14 @@ export function ProjectResult({ projectId, initialJobId }: { projectId: string; 
     case 'succeeded':
       // TODO(B2): Compare revisions once the job API includes the snapshot revision.
       return job.video_url
-        ? <VideoResult key={job.video_url} videoUrl={job.video_url} />
+        ? (
+            <VideoResult
+              key={job.video_url}
+              videoUrl={job.video_url}
+              mp4DownloadUrl={`${job.video_url}?download=1`}
+              assDownloadUrl={`/api/v1/jobs/${encodeURIComponent(job.id)}/subtitles`}
+            />
+          )
         : <ResultStatus title="Видео недоступно" message="Сервер не вернул ссылку на MP4." error />;
     default:
       return <ResultStatus title="Неизвестное состояние задачи" error />;
