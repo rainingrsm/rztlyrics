@@ -10,6 +10,7 @@ data/
 *.mp4
 !frontend/src/features/landing/lipstick.mp4
 *.ass
+!frontend/src/features/landing/lipstick.ass
 # Build and tools
 node_modules/
 dist/
