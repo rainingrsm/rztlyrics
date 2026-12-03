@@ -62,6 +62,94 @@ def _create_project(client: TestClient) -> str:
     return response.json()["id"]
 
 
+def test_render_and_job_use_project_owner_session_after_login(project_client):
+    project_id = _create_project(project_client)
+    render_url = f"/api/v1/projects/{project_id}/renders"
+    job_id = str(uuid4())
+    with new_session() as session:
+        session.add(RenderJobRecord(id=job_id, project_id=project_id, status="queued", snapshot={}))
+        session.commit()
+    job_url = f"/api/v1/jobs/{job_id}"
+
+    assert project_client.post(render_url).status_code == 401
+    assert project_client.get(job_url).status_code == 401
+
+    response = project_client.post(
+        "/api/v1/auth/register",
+        headers={"X-RZT-Auth": "1"},
+        json={"username": "render-smoke", "password": "test-password"},
+    )
+    assert response.status_code == 201
+    assert project_client.post(render_url).status_code == 422  # Audio is required.
+    assert project_client.get(job_url).status_code == 200
+
+    project_client.cookies.set(SESSION_COOKIE, "A" * 43, domain="testserver.local")
+    assert project_client.post(render_url).status_code == 404
+    assert project_client.get(job_url).status_code == 404
+
+
+def test_result_downloads_video_and_full_subtitle_lines(project_client):
+    project_id = _create_project(project_client)
+    job_id = str(uuid4())
+    video_path = get_settings().data_dir / "result.mp4"
+    video_path.write_bytes(b"test video")
+    snapshot = {
+        "style": "brat",
+        "duration_ms": 5000,
+        "lines": [
+            {
+                "id": "l1",
+                "text": "Первая строка\nс продолжением, которое не помещается по ширине кадра",
+                "start_ms": 100,
+                "end_ms": 1000,
+            },
+            {
+                "id": "l2",
+                "text": "Новая строка!",
+                "word_timings": [
+                    {"start_ms": 1200, "end_ms": 1500},
+                    {"start_ms": 1800, "end_ms": 2100},
+                ],
+            },
+        ],
+    }
+    with new_session() as session:
+        session.add(
+            RenderJobRecord(
+                id=job_id,
+                project_id=project_id,
+                status="succeeded",
+                output_path=str(video_path),
+                snapshot=snapshot,
+            )
+        )
+        session.commit()
+    url = f"/api/v1/jobs/{job_id}"
+    assert project_client.get(f"{url}/subtitles").status_code == 401
+    response = project_client.post(
+        "/api/v1/auth/register",
+        headers={"X-RZT-Auth": "1"},
+        json={"username": "download-test", "password": "test-password"},
+    )
+    assert response.status_code == 201
+
+    video = project_client.get(f"{url}/video?download=1")
+    assert video.status_code == 200
+    assert video.headers["content-disposition"] == 'attachment; filename="result.mp4"'
+    assert video.content == b"test video"
+    ass = project_client.get(f"{url}/subtitles")
+    assert ass.status_code == 200
+    assert ass.headers["content-disposition"] == 'attachment; filename="subtitles.ass"'
+    assert [row for row in ass.text.splitlines() if row.startswith("Dialogue:")] == [
+        "Dialogue: 0,0:00:00.10,0:00:01.00,Default,,0,0,0,,"
+        "Первая строка с продолжением, которое не помещается по ширине кадра",
+        "Dialogue: 0,0:00:01.20,0:00:02.10,Default,,0,0,0,,Новая строка!",
+    ]
+
+    project_client.cookies.set(SESSION_COOKIE, "A" * 43, domain="testserver.local")
+    assert project_client.get(f"{url}/subtitles").status_code == 404
+
+
 def test_auto_timings_suggests_without_saving(project_client, monkeypatch):
     project_id = _create_project(project_client)
     project_url = f"/api/v1/projects/{project_id}"

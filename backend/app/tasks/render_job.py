@@ -9,7 +9,7 @@ from sqlalchemy import update
 from app.config import get_settings
 from app.db import new_session
 from app.models.entities import RenderJobRecord
-from renderer.models import LyricLine, RenderSpec, WordTiming
+from app.services.renders import spec_from_snapshot
 from renderer.render import render_video
 
 
@@ -41,32 +41,7 @@ def run_render_job(job_id: str) -> None:
 
         snapshot = job.snapshot
     try:
-        lines = tuple(
-            LyricLine(
-                id=line["id"],
-                text=line["text"],
-                start_ms=line.get("start_ms"),
-                end_ms=line.get("end_ms"),
-                word_timings=(
-                    tuple(
-                        WordTiming(
-                            start_ms=word.get("start_ms"),
-                            end_ms=word.get("end_ms"),
-                        )
-                        for word in line["word_timings"]
-                    )
-                    if line.get("word_timings") is not None
-                    else None
-                ),
-            )
-            for line in snapshot["lines"]
-        )
-
-        spec = RenderSpec(
-            style=snapshot["style"],
-            duration_ms=snapshot["duration_ms"],
-            lines=lines,
-        )
+        spec = spec_from_snapshot(snapshot)
 
         data_dir = get_settings().data_dir.resolve()
         output_dir = data_dir / "jobs" / str(UUID(job_id))

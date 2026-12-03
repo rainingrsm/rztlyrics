@@ -205,16 +205,21 @@ def login(payload: Credentials, request: Request, response: Response) -> Account
     return AccountResponse(username=payload.username)
 
 
-@router.get("/session")
-def session(request: Request, response: Response) -> AccountResponse:
+def require_account(request: Request) -> str:
     token = request.cookies.get(SESSION_COOKIE)
     if token:
         with new_session() as db:
             username = load_session_username(db, token)
         if username is not None:
-            response.headers["Cache-Control"] = "no-store"
-            return AccountResponse(username=username)
+            return username
     raise _error(401, "AUTH_REQUIRED", "Войдите в аккаунт.")
+
+
+@router.get("/session")
+def session(request: Request, response: Response) -> AccountResponse:
+    username = require_account(request)
+    response.headers["Cache-Control"] = "no-store"
+    return AccountResponse(username=username)
 
 
 @router.post("/logout")

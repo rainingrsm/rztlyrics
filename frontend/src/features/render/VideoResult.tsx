@@ -7,12 +7,16 @@ function formatTime(seconds: number) {
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
-export function VideoResult({ videoUrl, poster, trackName, clipTime, showDownloads = true }: {
+export function VideoResult({
+  videoUrl, poster, trackName, clipTime, showDownloads = true, mp4DownloadUrl, assDownloadUrl,
+}: {
   videoUrl: string;
   poster?: string;
   trackName?: string;
   clipTime?: string;
   showDownloads?: boolean;
+  mp4DownloadUrl?: string;
+  assDownloadUrl?: string;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -178,13 +182,12 @@ export function VideoResult({ videoUrl, poster, trackName, clipTime, showDownloa
         </div>
         <p className="result-specs">{trackName ?? 'MP4 · 720 × 1280 · 30 кадр/с'}</p>
       </figure>
-      {showDownloads && (
+      {showDownloads && (mp4DownloadUrl || assDownloadUrl) && (
         <section className="panel result-downloads">
           <h2>Файлы</h2>
-          <p className="muted">Скачивание пока недоступно.</p>
           <div className="result-download-actions">
-            <button className="button button-primary" type="button" disabled>Скачать MP4</button>
-            <button className="button" type="button" disabled>Скачать ASS</button>
+            {mp4DownloadUrl && <a className="button button-primary" href={mp4DownloadUrl} download="result.mp4">Скачать MP4</a>}
+            {assDownloadUrl && <a className="button" href={assDownloadUrl} download="subtitles.ass">Скачать ASS</a>}
           </div>
         </section>
       )}

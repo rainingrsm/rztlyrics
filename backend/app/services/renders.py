@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 from uuid import UUID, uuid4
 
 from fastapi import HTTPException
@@ -10,12 +11,39 @@ from rq import Queue
 from rq.exceptions import NoSuchJobError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import new_session
 from app.models.entities import LyricLineRecord, ProjectRecord, RenderJobRecord
 from app.schemas.jobs import ErrorDetail, JobResponse, RenderAccepted
 from app.schemas.projects import LyricsUpdate, validate_render_ready
+from renderer.ass import build_ass
+from renderer.models import LyricLine, RenderSpec, WordTiming
+
+
+def spec_from_snapshot(snapshot: dict[str, Any]) -> RenderSpec:
+    return RenderSpec(
+        style=snapshot["style"],
+        duration_ms=snapshot["duration_ms"],
+        lines=tuple(
+            LyricLine(
+                id=line["id"],
+                text=line["text"],
+                start_ms=line.get("start_ms"),
+                end_ms=line.get("end_ms"),
+                word_timings=(
+                    tuple(
+                        WordTiming(start_ms=word.get("start_ms"), end_ms=word.get("end_ms"))
+                        for word in line["word_timings"]
+                    )
+                    if line.get("word_timings") is not None
+                    else None
+                ),
+            )
+            for line in snapshot["lines"]
+        ),
+    )
 
 
 def _enqueue_rq_job(job_id: UUID) -> None:
@@ -142,17 +170,19 @@ def enqueue_render(project_id: UUID, owner_session_hash: str) -> RenderAccepted:
     return RenderAccepted(job_id=job_id)
 
 
+def _owned_job(db: Session, job_id: UUID, owner_session_hash: str) -> RenderJobRecord:
+    job = db.get(RenderJobRecord, str(job_id))
+    if job is None:
+        raise HTTPException(status_code=404, detail="Задание не найдено")
+    project = db.get(ProjectRecord, job.project_id)
+    if project is None or project.owner_session_hash != owner_session_hash:
+        raise HTTPException(status_code=404, detail="Задание не найдено")
+    return job
+
+
 def load_job(job_id: UUID, owner_session_hash: str) -> JobResponse:
     with new_session() as db:
-        job = db.get(RenderJobRecord, str(job_id))
-
-        if job is None:
-            raise HTTPException(status_code=404, detail="Задание не найдено")
-
-        project = db.get(ProjectRecord, job.project_id)
-
-        if project is None or project.owner_session_hash != owner_session_hash:
-            raise HTTPException(status_code=404, detail="Задание не найдено")
+        job = _owned_job(db, job_id, owner_session_hash)
 
         error = None
         if job.status == "failed":
@@ -175,13 +205,7 @@ def get_result_path(job_id: UUID, owner_session_hash: str) -> Path:
     settings = get_settings()
 
     with new_session() as db:
-        job = db.get(RenderJobRecord, str(job_id))
-        if job is None:
-            raise HTTPException(status_code=404, detail="Задание не найдено")
-
-        project = db.get(ProjectRecord, job.project_id)
-        if project is None or project.owner_session_hash != owner_session_hash:
-            raise HTTPException(status_code=404, detail="Задание не найдено")
+        job = _owned_job(db, job_id, owner_session_hash)
 
         if job.status != "succeeded" or not job.output_path:
             raise HTTPException(status_code=409, detail="Видео ещё не готово")
@@ -199,6 +223,19 @@ def get_result_path(job_id: UUID, owner_session_hash: str) -> Path:
             raise HTTPException(status_code=404, detail="Видео не найдено")
 
         return result_path
+
+
+def get_result_subtitles(job_id: UUID, owner_session_hash: str) -> str:
+    with new_session() as db:
+        job = _owned_job(db, job_id, owner_session_hash)
+        if job.status != "succeeded":
+            raise HTTPException(status_code=409, detail="Субтитры ещё не готовы")
+        snapshot = job.snapshot
+
+    try:
+        return build_ass(spec_from_snapshot(snapshot), line_timings_only=True)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=404, detail="Субтитры не найдены") from exc
 
 
 def reconcile_interrupted_jobs() -> int:

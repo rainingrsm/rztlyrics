@@ -5,6 +5,14 @@ from renderer.models import LyricLine, RenderSpec, WordTiming
 from renderer.validation import RenderValidationError, timing_words
 
 
+def _lyric_events(ass: str) -> list[str]:
+    return [
+        row
+        for row in ass.splitlines()
+        if row.startswith("Dialogue:") and not row.split(",", 9)[-1].startswith("♪")
+    ]
+
+
 def test_wrap_preserves_short_text_and_explicit_breaks():
     assert wrap_text("Привет, 123\r\n\nмир", 500, 32) == "Привет, 123\n\nмир"
 
@@ -134,9 +142,11 @@ def test_build_ass_adjacent_lines_and_pause():
     events = [row for row in build_ass(spec).splitlines() if row.startswith("Dialogue:")]
     assert events == [
         "Dialogue: 0,0:00:00.00,0:00:01.23,Default,,0,0,0,,Раз",
-        "Dialogue: 0,0:00:01.23,0:00:02.50,Default,,0,0,0,,Два",
+        "Dialogue: 0,0:00:01.23,0:00:03.00,Default,,0,0,0,,Два",
         "Dialogue: 0,0:00:03.00,0:00:03.66,Default,,0,0,0,,Три,",
-        "Dialogue: 0,0:00:03.66,0:00:05.00,Default,,0,0,0,,Три, четыре",
+        "Dialogue: 0,0:00:03.66,0:00:04.10,Default,,0,0,0,,Три, че",
+        "Dialogue: 0,0:00:04.10,0:00:04.53,Default,,0,0,0,,Три, четы",
+        "Dialogue: 0,0:00:04.53,0:00:05.00,Default,,0,0,0,,Три, четыре",
     ]
 
 
@@ -144,8 +154,7 @@ def test_build_ass_wraps_and_escapes_a_complete_phrase():
     word = "Ж" * 6
     raw_text = word + " " + word + "\n" + r"{\b1}\N"
     spec = RenderSpec("classic", 5000, (LyricLine("1", raw_text, 1000, 2500),))
-    rows = build_ass(spec).splitlines()
-    events = rows[rows.index("[Events]") + 2 :]
+    events = _lyric_events(build_ass(spec))
     assert len(events) == 3
     assert events[-1].split(",", 9)[-1] == (
         word + r"\N" + word + r"\N" + "\\{\\\u2060b1\\}\\\u2060N"
@@ -155,27 +164,29 @@ def test_build_ass_wraps_and_escapes_a_complete_phrase():
 def test_build_ass_splits_words_inside_the_original_interval():
     line = LyricLine("1", "Раз, два\nтри четыре.  Пять шесть семь!", 1000, 4000)
     ass = build_ass(RenderSpec("classic", 5000, (line,)))
-    events = [row for row in ass.splitlines() if row.startswith("Dialogue:")]
+    events = _lyric_events(ass)
 
     assert events == [
         "Dialogue: 0,0:00:01.00,0:00:01.30,Default,,0,0,0,,Раз,",
         "Dialogue: 0,0:00:01.30,0:00:01.63,Default,,0,0,0,,Раз, два",
         r"Dialogue: 0,0:00:01.63,0:00:01.96,Default,,0,0,0,,Раз, два\Nтри",
-        "Dialogue: 0,0:00:01.96,0:00:02.60,Default,,0,0,0,,четыре.",
+        "Dialogue: 0,0:00:01.96,0:00:02.16,Default,,0,0,0,,че",
+        "Dialogue: 0,0:00:02.16,0:00:02.36,Default,,0,0,0,,четы",
+        "Dialogue: 0,0:00:02.36,0:00:02.60,Default,,0,0,0,,четыре.",
         "Dialogue: 0,0:00:02.60,0:00:03.03,Default,,0,0,0,,четыре.  Пять",
         "Dialogue: 0,0:00:03.03,0:00:03.56,Default,,0,0,0,,шесть",
-        "Dialogue: 0,0:00:03.56,0:00:04.00,Default,,0,0,0,,шесть семь!",
+        "Dialogue: 0,0:00:03.56,0:00:04.50,Default,,0,0,0,,шесть семь!",
     ]
 
 
 def test_build_ass_reserves_one_frame_per_phrase():
     line = LyricLine("1", "а б в г д е ж з и", 1010, 1110)
     spec = RenderSpec("classic", 5000, (line,))
-    events = [row for row in build_ass(spec).splitlines() if row.startswith("Dialogue:")]
+    events = _lyric_events(build_ass(spec))
     assert [row.split(",")[1:3] for row in events] == [
         ["0:00:01.01", "0:00:01.06"],
         ["0:00:01.06", "0:00:01.10"],
-        ["0:00:01.10", "0:00:01.11"],
+        ["0:00:01.10", "0:00:01.86"],
     ]
 
     too_fast = LyricLine("1", line.text + " к", 1010, 1110)
@@ -193,22 +204,20 @@ def test_build_ass_rejects_invalid_spec():
 
 def test_build_ass_fits_dense_text_without_changing_short_lines():
     text = "Ж" * 120
-    lines = (LyricLine("wide", text, 0, 2500), LyricLine("short", "Привет", 2500, 5000))
+    lines = (LyricLine("wide", text, 0, 2500), LyricLine("short", "Салют", 2500, 5000))
     ass = build_ass(RenderSpec("classic", 5000, lines))
     events = [row for row in ass.splitlines() if row.startswith("Dialogue:")]
 
     timed_text = events[0].split(",", 9)[-1]
     assert timed_text.startswith(r"{\fs48}")
     assert timed_text.removeprefix(r"{\fs48}").replace(r"\N", "") == text
-    assert events[1].endswith(",,Привет")
+    assert events[1].endswith(",,Салют")
 
 
 def test_build_ass_preserves_dense_legacy_text_across_phrases():
     text = "Ж" * 91 + "\n" + "a\n" * 11 + "a"
     spec = RenderSpec("brat", 5000, (LyricLine("1", text, 0, 1000),))
-    events = [
-        row.split(",", 9)[-1] for row in build_ass(spec).splitlines() if row.startswith("Dialogue:")
-    ]
+    events = [row.split(",", 9)[-1] for row in _lyric_events(build_ass(spec))]
     assert len(events) == 13
     completed_phrases = [events[index] for index in (2, 5, 8, 10, 12)]
     assert "".join(completed_phrases).replace(r"\N", "") == text.replace("\n", "")
@@ -232,12 +241,105 @@ def test_build_ass_uses_manual_word_times_without_line_bounds():
         ),
     )
     ass = build_ass(RenderSpec("classic", 5000, (line,)))
-    assert [row for row in ass.splitlines() if row.startswith("Dialogue:")] == [
-        "Dialogue: 0,0:00:00.20,0:00:00.40,Default,,0,0,0,,Раз —",
+    assert _lyric_events(ass) == [
+        "Dialogue: 0,0:00:00.20,0:00:00.60,Default,,0,0,0,,Раз —",
         "Dialogue: 0,0:00:00.60,0:00:00.80,Default,,0,0,0,,Раз — два",
         "Dialogue: 0,0:00:00.80,0:00:00.84,Default,,0,0,0,,три",
-        "Dialogue: 0,0:00:00.84,0:00:01.00,Default,,0,0,0,,три четыре",
+        "Dialogue: 0,0:00:00.84,0:00:00.90,Default,,0,0,0,,три че",
+        "Dialogue: 0,0:00:00.90,0:00:00.93,Default,,0,0,0,,три четы",
+        "Dialogue: 0,0:00:00.93,0:00:01.75,Default,,0,0,0,,три четыре",
     ]
+
+
+@pytest.mark.parametrize(
+    ("last_end", "reveals"),
+    [
+        (
+            1800,
+            [
+                "Lip",
+                "Lipstick,",
+                "Lipstick, я",
+                "Lipstick, я вы",
+                "Lipstick, я высо",
+                "Lipstick, я высоко!",
+            ],
+        ),
+        (940, ["Lip", "Lipstick,", "Lipstick, я", "Lipstick, я высоко!"]),
+    ],
+)
+def test_build_ass_reveals_syllables_like_landing_when_they_fit(last_end, reveals):
+    line = LyricLine(
+        "1",
+        "Lipstick, я высоко!",
+        word_timings=(WordTiming(0, 500), WordTiming(700, 800), WordTiming(900, last_end)),
+    )
+    events = [
+        row.split(",", 9) for row in _lyric_events(build_ass(RenderSpec("classic", 5000, (line,))))
+    ]
+    assert [event[-1].replace(r"\N", " ") for event in events] == reveals
+    assert [event[2] for event in events[:-1]] == [event[1] for event in events[1:]]
+
+
+def test_video_holds_last_phrase_and_fills_intro_long_pause_and_outro_with_notes():
+    spec = RenderSpec(
+        "classic",
+        29000,
+        (
+            LyricLine("one", "Кот", word_timings=(WordTiming(3000, 3300),)),
+            LyricLine("two", "Дом", 14000, 15000),
+            LyricLine("three", "Мир", 25000, 27000),
+        ),
+    )
+    ass = build_ass(spec)
+    assert _lyric_events(ass) == [
+        "Dialogue: 0,0:00:03.00,0:00:04.05,Default,,0,0,0,,Кот",
+        "Dialogue: 0,0:00:14.00,0:00:15.75,Default,,0,0,0,,Дом",
+        "Dialogue: 0,0:00:25.00,0:00:27.75,Default,,0,0,0,,Мир",
+    ]
+    notes = [
+        (fields[1], fields[2], fields[-1])
+        for row in ass.splitlines()
+        if row.startswith("Dialogue:") and (fields := row.split(",", 9))[-1].startswith("♪")
+    ]
+    assert [text for _, _, text in notes[:5]] == ["♪", "♪ ♪", "♪ ♪ ♪", "♪", "♪ ♪"]
+    assert notes[0][:2] == ("0:00:00.00", "0:00:00.60")
+    assert notes[4][1] == "0:00:03.00"
+    assert notes[5][0] == "0:00:04.05"
+    assert notes[-4][1] == "0:00:14.00"
+    assert notes[-3][0] == "0:00:27.75"
+    assert notes[-1][1] == "0:00:29.00"
+
+    exported = build_ass(spec, line_timings_only=True)
+    assert "♪" not in exported
+    assert _lyric_events(exported)[0].split(",")[1:3] == ["0:00:03.00", "0:00:03.30"]
+
+
+@pytest.mark.parametrize(
+    ("intro", "outro", "intro_counts", "outro_counts"),
+    [
+        (1999, 1999, [], []),
+        (2000, 2000, [1, 2, 3, 1], [1, 2, 3]),
+        (9999, 10001, [1, 2, 3, 1], [1, 2, 3, 4, 3, 2, 1, 2, 4, 2, 3, 1]),
+        (10000, 4999, [1, 2, 3, 4, 3, 2, 1, 2, 4, 2, 3, 1], [1, 2, 3, 1]),
+        (10000, 5000, [1, 2, 3, 4], [1, 2, 3, 1]),
+        (2000, 10000, [1, 2, 3, 1], [1, 2, 3, 1]),
+    ],
+)
+def test_video_chooses_intro_and_outro_note_cycles_independently(
+    intro, outro, intro_counts, outro_counts
+):
+    line = LyricLine("one", "Кот", word_timings=(WordTiming(intro, intro + 2000),))
+    spec = RenderSpec("classic", intro + 2000 + outro, (line,))
+    texts = [
+        row.split(",", 9)[-1] for row in build_ass(spec).splitlines() if row.startswith("Dialogue:")
+    ]
+    lyric_index = texts.index("Кот")
+    intro_notes = [text.count("♪") for text in texts[:lyric_index]]
+    outro_notes = [text.count("♪") for text in texts[lyric_index + 1 :]]
+
+    assert intro_notes[: len(intro_counts) or None] == intro_counts
+    assert outro_notes[: len(outro_counts) or None] == outro_counts
 
 
 @pytest.mark.parametrize(
