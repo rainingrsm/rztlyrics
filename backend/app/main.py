@@ -6,7 +6,7 @@ from app.api import auth, health, jobs, projects, renders, uploads
 from app.errors import register_error_handlers
 
 app = FastAPI(
-    title="RZT Lyrics API (каркас)",
+    title="RZT Lyrics API",
     version="0.0.0",
     docs_url="/api/docs",
     redoc_url=None,
