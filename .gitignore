@@ -12,6 +12,9 @@ data/
 *.ass
 !frontend/src/features/landing/lipstick.ass
 # Build and tools
+/AGENTS.md
+/.asr-benchmark/
+/output/pdf/
 node_modules/
 dist/
 .venv/
