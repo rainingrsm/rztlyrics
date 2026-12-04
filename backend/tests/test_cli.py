@@ -6,7 +6,7 @@ import pytest
 from renderer import cli
 from renderer.models import RenderResult
 
-FIXTURES = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 
 @pytest.mark.parametrize("snapshot", ["{", "[]"])
