@@ -9,10 +9,13 @@ COPY backend/app ./app
 COPY backend/renderer ./renderer
 COPY backend/migrations ./migrations
 COPY backend/alembic.ini ./
-RUN uv sync --frozen --no-dev --no-editable \
+RUN uv sync --frozen --no-dev --no-editable --extra autotimings \
     && groupadd --gid 10001 rzt \
     && useradd --uid 10001 --gid rzt --create-home rzt \
     && mkdir -p /data && chown rzt:rzt /data
+ENV GIGAAM_MODEL_DIR=/opt/gigaam-v4-ctc
+RUN .venv/bin/hf download ai-sage/GigaAM-v4 config.json model.safetensors modeling_gigaam.py LICENSE \
+    --revision 5b81216afa29c8b5a1a3e64c424c8416e18c1e5b --local-dir "$GIGAAM_MODEL_DIR"
 USER rzt
 ENV UV_CACHE_DIR=/home/rzt/.cache/uv
 EXPOSE 8000

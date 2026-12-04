@@ -6,14 +6,18 @@ from redis import Redis
 from rq import Queue, Worker
 
 from app.config import get_settings
+from app.services.renders import reconcile_interrupted_jobs
 
 
 def main() -> None:
-    """B2: запустить один RQ worker; доступность Redis требуется только этому процессу."""
+    """Запустить RQ worker и восстановить прерванные задания."""
     if os.name == "nt":
         raise RuntimeError("RQ worker запускайте в Linux-контейнере: docker compose up worker")
+
     connection = Redis.from_url(get_settings().redis_url)
     queue = Queue("renders", connection=connection, default_timeout=300)
+
+    reconcile_interrupted_jobs()
     Worker([queue], connection=connection).work()
 
 

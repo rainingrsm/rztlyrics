@@ -1,0 +1,18 @@
+.timing-table .word-timing-toggle { white-space: normal; }
+
+.word-timings {
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.word-timings > .button { justify-self: start; }
+
+.word-timing-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, clamp(88px, 10vw, 126px));
+  align-items: start;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}

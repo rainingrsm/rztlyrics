@@ -1,41 +1,55 @@
-"""CLI для будущей независимой проверки renderer, без запуска API/Redis."""
+"""Создание MP4 с субтитрами из JSON-снимка и аудио без API и Redis."""
 
 import argparse
 import json
 import sys
 from pathlib import Path
 
-from renderer.models import LyricLine, RenderSpec
-from renderer.render import render_video
+from renderer.ffmpeg import FFmpegError, MediaProbeError
+from renderer.models import DEFAULT_RENDER_STYLE, LyricLine, RenderSpec, WordTiming
+from renderer.render import RenderError, render_video
+
+
+def _load_line(payload: object) -> LyricLine:
+    if not isinstance(payload, dict):
+        raise ValueError("Строка должна быть объектом JSON")
+    words = payload.get("word_timings")
+    if words is None:
+        return LyricLine(**payload)
+    if not isinstance(words, list):
+        raise ValueError("Интервалы слов должны быть списком")
+    return LyricLine(**{**payload, "word_timings": tuple(WordTiming(**word) for word in words)})
 
 
 def main() -> int:
-    """A1: прочитать JSON-снимок и вызвать renderer; незавершённость даёт код 3.
-
-    Реализован вход CLI. После разработки render_video здесь останется тот же
-    контракт; B2 сможет воспроизводить ошибки worker отдельно от сервера.
-    """
-    parser = argparse.ArgumentParser(description="RZT renderer (пока каркас)")
+    """Прочитать снимок и запустить рендер."""
+    parser = argparse.ArgumentParser(description="Создание MP4 из JSON-снимка и аудио")
     parser.add_argument("spec", type=Path)
     parser.add_argument("audio", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     try:
         payload = json.loads(args.spec.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError("Снимок должен быть объектом JSON")
         spec = RenderSpec(
-            style=payload["style"],
+            style=payload.get("style", DEFAULT_RENDER_STYLE),
             duration_ms=payload["duration_ms"],
-            lines=tuple(LyricLine(**line) for line in payload["lines"]),
+            lines=tuple(_load_line(line) for line in payload["lines"]),
         )
-        if not args.audio.is_file():
-            raise ValueError("Аудиофайл не найден; создайте fixture или передайте свой файл.")
-        result = render_video(spec, args.audio, args.output)
-    except NotImplementedError as error:
-        print(str(error), file=sys.stderr)
-        return 3
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"Ошибка входных данных: {error}", file=sys.stderr)
         return 2
+
+    try:
+        result = render_video(spec, args.audio, args.output)
+    except ValueError as error:
+        print(f"Ошибка входных данных: {error}", file=sys.stderr)
+        return 2
+    except (FFmpegError, MediaProbeError, OSError, RenderError) as error:
+        print(f"Ошибка рендера: {error}", file=sys.stderr)
+        return 1
+
     print(result.path)
     return 0
 

@@ -8,8 +8,13 @@ data/
 *.mp3
 *.wav
 *.mp4
+!frontend/src/features/landing/lipstick.mp4
 *.ass
+!frontend/src/features/landing/lipstick.ass
 # Build and tools
+/AGENTS.md
+/.asr-benchmark/
+/output/pdf/
 node_modules/
 dist/
 .venv/

@@ -5,7 +5,31 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator, model_validator
 
+from renderer.models import LyricLine as RenderLyricLine
+from renderer.models import WordTiming as RenderWordTiming
+from renderer.validation import (
+    MIN_LINE_DURATION_MS,
+    MIN_WORD_DURATION_MS,
+    timing_words,
+    validate_line_timings,
+)
+
 Milliseconds = Annotated[StrictInt, Field(ge=0)]
+
+
+class WordTiming(BaseModel):
+    """Позиция слова в черновике, с возможностью заполнить время по частям."""
+
+    model_config = ConfigDict(extra="forbid")
+    start_ms: Milliseconds | None = None
+    end_ms: Milliseconds | None = None
+
+    @model_validator(mode="after")
+    def validate_interval(self) -> "WordTiming":
+        if self.start_ms is not None and self.end_ms is not None:
+            if self.end_ms - self.start_ms < MIN_WORD_DURATION_MS:
+                raise ValueError(f"Интервал слова должен быть не короче {MIN_WORD_DURATION_MS} мс")
+        return self
 
 
 class LyricLine(BaseModel):
@@ -16,6 +40,7 @@ class LyricLine(BaseModel):
     text: str = Field(min_length=1, max_length=120)
     start_ms: Milliseconds | None = None
     end_ms: Milliseconds | None = None
+    word_timings: list[WordTiming] | None = Field(default=None, max_length=120)
 
     @field_validator("id")
     @classmethod
@@ -35,10 +60,26 @@ class LyricLine(BaseModel):
 
     @model_validator(mode="after")
     def validate_interval(self) -> "LyricLine":
-        """Заданный полностью интервал должен быть длиной не менее 100 мс."""
+        """Проверить заданные границы и соответствие таймингов словам."""
+        words = self.word_timings or []
+        timed_words = any(word.start_ms is not None or word.end_ms is not None for word in words)
+        if timed_words and len(words) != len(timing_words(self.text)):
+            raise ValueError("Для каждого слова нужен свой интервал")
         if self.start_ms is not None and self.end_ms is not None:
-            if self.end_ms - self.start_ms < 100:
-                raise ValueError("Интервал строки должен быть не короче 100 мс")
+            minimum = MIN_WORD_DURATION_MS if timed_words else MIN_LINE_DURATION_MS
+            if self.end_ms - self.start_ms < minimum:
+                raise ValueError(f"Интервал строки должен быть не короче {minimum} мс")
+
+        previous = self.start_ms
+        for word in words:
+            for boundary in (word.start_ms, word.end_ms):
+                if boundary is None:
+                    continue
+                if previous is not None and boundary < previous:
+                    raise ValueError("Тайминги слов должны идти по порядку и после начала строки")
+                if self.end_ms is not None and boundary > self.end_ms:
+                    raise ValueError("Тайминги слов должны находиться в границах строки")
+                previous = boundary
         return self
 
 
@@ -55,6 +96,10 @@ class LyricsUpdate(BaseModel):
         if len({line.id for line in self.lines}) != len(self.lines):
             raise ValueError("Идентификаторы строк должны быть уникальны")
         return self
+
+
+class AutoTimingsResponse(BaseModel):
+    lines: list[LyricLine]
 
 
 class ProjectResponse(BaseModel):
@@ -81,10 +126,15 @@ def validate_render_ready(draft: LyricsUpdate, duration_ms: int) -> None:
         raise ValueError("Для рендера нужна хотя бы одна строка")
     previous_end = 0
     for index, line in enumerate(draft.lines):
-        if line.start_ms is None or line.end_ms is None:
-            raise ValueError(f"lines[{index}]: задайте начало и конец")
-        if line.start_ms < previous_end:
+        words = (
+            None
+            if line.word_timings is None
+            else tuple(RenderWordTiming(word.start_ms, word.end_ms) for word in line.word_timings)
+        )
+        render_line = RenderLyricLine(line.id, line.text, line.start_ms, line.end_ms, words)
+        start, end = validate_line_timings(render_line, f"lines[{index}]")
+        if start < previous_end:
             raise ValueError(f"lines[{index}].start_ms: строки пересекаются или нарушен порядок")
-        if line.end_ms > duration_ms:
+        if end > duration_ms:
             raise ValueError(f"lines[{index}].end_ms: строка выходит за длительность аудио")
-        previous_end = line.end_ms
+        previous_end = end
