@@ -17,6 +17,7 @@
 .landing-copy .button { min-height: 44px; }
 .landing-demo { width: min(100%, 300px); scroll-margin-top: 16px; }
 .landing-hero .landing-demo { width: min(100%, 310px); justify-self: end; }
+.landing-demo-notice { margin-block: 8px 0; font-size: .75rem; line-height: 1.4; }
 .landing-demo .result-layout { grid-template-columns: minmax(0, 300px); }
 .landing-hero .result-layout { grid-template-columns: minmax(0, 1fr); }
 .landing-demo .result-frame,

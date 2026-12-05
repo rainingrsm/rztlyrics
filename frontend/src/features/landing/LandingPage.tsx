@@ -19,7 +19,7 @@ const track = {
 };
 const clipLabel = `0:${track.clipStart}–0:${track.clipEnd}`;
 
-function TrackClip({ id, showDownloads }: { id?: string; showDownloads?: boolean }) {
+function TrackClip({ id, showDownloads, notice }: { id?: string; showDownloads?: boolean; notice?: string }) {
   return (
     <div id={id} className="landing-demo">
       <VideoResult
@@ -27,6 +27,7 @@ function TrackClip({ id, showDownloads }: { id?: string; showDownloads?: boolean
         mp4DownloadUrl={clipVideo} assDownloadUrl={clipSubtitles}
         trackName={`${track.artists} — ${track.title}`} clipTime={clipLabel}
       />
+      {notice && <p className="muted landing-demo-notice">{notice}</p>}
     </div>
   );
 }
@@ -158,7 +159,11 @@ export function LandingPage() {
             <Link className="button" to="/cabinet">В кабинет</Link>
           </div>
         </div>
-        <TrackClip id="lipstick-clip" showDownloads={false} />
+        <TrackClip
+          id="lipstick-clip"
+          showDownloads={false}
+          notice="Аудио использовано в ознакомительных целях, может быть удалено по просьбе правообладателя"
+        />
       </section>
       <section className="landing-cabinet" aria-labelledby="cabinet-preview-title">
         <div className="landing-section-heading">

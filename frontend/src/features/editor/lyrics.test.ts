@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../shared/api/client';
 import { createRender, getJob, getProject, saveLyrics } from '../../shared/api/projects';
 import type { Project, RenderJob } from '../../shared/types/project';
-import { saveAndStartRender } from './lyrics';
+import { saveAndStartRender, splitLyrics } from './lyrics';
 
 vi.mock('../../shared/api/projects', () => ({
   createRender: vi.fn(),
@@ -27,6 +27,26 @@ const conflict = new ApiError(409, { code: 'ACTIVE_JOB', message: 'У проек
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(saveLyrics).mockResolvedValue(savedProject);
+});
+
+describe('splitLyrics', () => {
+  it('присваивает разные UUID одинаковым строкам, когда randomUUID недоступен по HTTP', () => {
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    try {
+      const lines = splitLyrics(' Куплет \r\n\r\n Куплет ');
+      expect(lines.map(({ text, start_ms, end_ms }) => ({ text, start_ms, end_ms }))).toEqual([
+        { text: 'Куплет', start_ms: null, end_ms: null },
+        { text: 'Куплет', start_ms: null, end_ms: null },
+      ]);
+      const ids = lines.map((line) => line.id);
+      expect(new Set(ids).size).toBe(2);
+      for (const id of ids) {
+        expect(id).toMatch(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('saveAndStartRender', () => {
