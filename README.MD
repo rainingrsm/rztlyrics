@@ -55,7 +55,7 @@ RESTART_POLICY=unless-stopped
 | [Автотайминги](backend/renderer/future/alignment.py) | GigaAM-v4 CTC на CPU сопоставляет слова введённого текста с аудио. |
 | [Инфраструктура](infra/) | Docker Compose запускает веб-сервер, API, воркер, Redis и периодическую очистку проектов. |
 
-Точные версии зависимостей зафиксированы в [`package-lock.json`](frontend/package-lock.json) и [`uv.lock`](backend/uv.lock). Форматы запросов и ответов описаны в [контракте фронтенда и бэкенда](docs/api.md). Сведения о коде и сторонних компонентах — в [LICENSE.md](LICENSE.md).
+Точные версии зависимостей зафиксированы в [`package-lock.json`](frontend/package-lock.json) и [`uv.lock`](backend/uv.lock). Форматы запросов и ответов описаны в [контракте фронтенда и бэкенда](docs/api.md). Код проекта распространяется по [лицензии MIT](LICENSE). Сведения о сторонних компонентах и музыке указаны в [LICENSE.md](LICENSE.md).
 
 ## Команда
 
