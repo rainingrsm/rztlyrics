@@ -67,7 +67,6 @@ def test_probe_media_uses_safe_subprocess_arguments(tmp_path, monkeypatch):
     assert captured["kwargs"]["timeout"] == 15
 
 
-
 def test_probe_media_raises_error_when_ffprobe_fails(tmp_path, monkeypatch):
     audio_file = tmp_path / "broken.mp3"
     audio_file.write_bytes(b"fake audio")
