@@ -70,6 +70,7 @@ def probe_media(path: Path, timeout_seconds: int = 15) -> MediaInfo:
             text=True,
             timeout=timeout_seconds,
             check=False,
+            shell=False,
         )
     except FileNotFoundError as error:
         raise MediaProbeError("FFprobe не найден") from error
