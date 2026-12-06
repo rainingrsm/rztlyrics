@@ -1,6 +1,8 @@
 import json
+import shutil
 import subprocess
 import sys
+import wave
 
 import pytest
 
@@ -29,6 +31,40 @@ def test_probe_media_returns_audio_info(tmp_path, monkeypatch):
     assert result.duration_ms == 10500
     assert result.audio_codec == "mp3"
     assert result.container_format == "mp3"
+
+
+def test_probe_media_uses_safe_subprocess_arguments(tmp_path, monkeypatch):
+    audio_file = tmp_path / "test.mp3"
+    audio_file.write_bytes(b"fake audio")
+
+    ffprobe_result = {
+        "streams": [{"codec_type": "audio", "codec_name": "mp3"}],
+        "format": {"duration": "10.5", "format_name": "mp3"},
+    }
+
+    captured = {}
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        captured["kwargs"] = kwargs
+
+        return subprocess.CompletedProcess(
+            args=command,
+            returncode=0,
+            stdout=json.dumps(ffprobe_result),
+            stderr="",
+        )
+
+    monkeypatch.setattr(ffmpeg.subprocess, "run", fake_run)
+
+    ffmpeg.probe_media(audio_file)
+
+    assert isinstance(captured["command"], list)
+    assert captured["command"][0] == "ffprobe"
+    assert "-of" in captured["command"]
+    assert "json" in captured["command"]
+    assert captured["kwargs"]["shell"] is False
+    assert captured["kwargs"]["timeout"] == 15
 
 
 def test_probe_media_raises_error_when_ffprobe_fails(tmp_path, monkeypatch):
@@ -130,3 +166,23 @@ def test_run_ffmpeg_reports_missing_executable(tmp_path):
 def test_run_ffmpeg_times_out():
     with pytest.raises(ffmpeg.FFmpegError, match="лимит времени"):
         ffmpeg.run_ffmpeg([sys.executable, "-c", "import time; time.sleep(10)"], timeout_seconds=1)
+
+
+@pytest.mark.skipif(shutil.which("ffprobe") is None, reason="FFprobe is not installed")
+def test_probe_media_duration_matches_wav_sample_count(tmp_path):
+    sample_rate = 16000
+    sample_count = 160000
+    audio_file = tmp_path / "sample_test.wav"
+
+    with wave.open(str(audio_file), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(sample_rate)
+        wav.writeframes(b"\x00\x00" * sample_count)
+
+    expected_duration_ms = sample_count * 1000 // sample_rate
+
+    result = ffmpeg.probe_media(audio_file)
+
+    assert result.duration_ms == expected_duration_ms
+    assert result.duration_ms == 10000
